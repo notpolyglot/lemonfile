@@ -289,6 +289,7 @@ struct EditorTextView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true // long lines scroll sideways instead of wrapping
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
@@ -297,9 +298,13 @@ struct EditorTextView: NSViewRepresentable {
         tv.minSize = .zero
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.isVerticallyResizable = true
-        tv.isHorizontallyResizable = false
+        // No line wrapping: the text container is unlimited in width and the
+        // text view grows sideways with the longest line.
+        tv.isHorizontallyResizable = true
         tv.autoresizingMask = [.width]
-        tv.textContainer?.widthTracksTextView = true
+        tv.textContainer?.widthTracksTextView = false
+        tv.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                                                 height: CGFloat.greatestFiniteMagnitude)
         tv.textContainerInset = NSSize(width: 14, height: 12)
         tv.drawsBackground = false
         tv.isRichText = false
