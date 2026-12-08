@@ -8,7 +8,20 @@ final class IconCache: @unchecked Sendable {
     private let icons = NSCache<NSString, NSImage>()
     private let menuIcons = NSCache<NSString, NSImage>()
 
+    /// Archives LemonFile opens itself (RAR, 7z). macOS shows the icon of
+    /// whichever app claims them (often VLC), so use the generic archive icon.
+    static func usesArchiveIcon(_ url: URL) -> Bool {
+        BrowserModel.extractsOnOpen.contains(url.pathExtension.lowercased())
+    }
+
     func icon(for url: URL) -> NSImage {
+        if Self.usesArchiveIcon(url) {
+            let key = "lemonfile.archive-icon" as NSString
+            if let img = icons.object(forKey: key) { return img }
+            let img = NSWorkspace.shared.icon(for: .archive)
+            icons.setObject(img, forKey: key)
+            return img
+        }
         let key = url.path as NSString
         if let img = icons.object(forKey: key) { return img }
         let img = NSWorkspace.shared.icon(forFile: url.path)
@@ -88,6 +101,8 @@ struct ThumbnailView: View {
             }
         }
         .task(id: "\(url.path)|\(size)") {
+            // No Quick Look thumbnail for RAR/7z: it would show another app's icon.
+            if IconCache.usesArchiveIcon(url) { image = nil; return }
             if let hit = ThumbnailLoader.shared.cached(for: url, size: size) {
                 image = hit
                 return

@@ -9,7 +9,7 @@ struct FileCommands: Commands {
     private var model: BrowserModel? { focusedModel ?? BrowserModel.forKeyWindow() }
     @Environment(\.openWindow) private var openWindow
 
-    /// F2 renames, like Windows.
+    /// F2 renames.
     private static let f2 = KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!))
 
     var body: some Commands {
@@ -29,6 +29,8 @@ struct FileCommands: Commands {
             Divider()
             Button("Open") { model.map { $0.open($0.selectedItems) } }
                 .keyboardShortcut(.downArrow, modifiers: .command)
+            Button("Quick Look") { model.map { QuickLookController.shared.toggle(for: $0) } }
+                .keyboardShortcut("y", modifiers: .command)
             Button("Edit") { model?.toggleEditSelection() }
                 .keyboardShortcut("e", modifiers: .command)
             Button("Open in Terminal") { model?.openInDefaultTerminal() }
@@ -61,6 +63,12 @@ struct FileCommands: Commands {
             Button("as Gallery") { model?.viewMode = .gallery }
                 .keyboardShortcut("3", modifiers: .command)
             Divider()
+            Button(model?.showFolderSizes == true ? "Hide Folder Sizes" : "Show Folder Sizes") {
+                model?.showFolderSizes.toggle()
+            }
+            Button(model?.showGitStatus == true ? "Hide Git Status" : "Show Git Status") {
+                model?.showGitStatus.toggle()
+            }
             Button(model?.showHidden == true ? "Hide Hidden Files" : "Show Hidden Files") {
                 model?.showHidden.toggle()
             }
@@ -92,6 +100,8 @@ struct FileCommands: Commands {
                 Button(place.name) { model?.navigate(to: place.url) }
             }
             Divider()
+            Button("Quick Open…") { model?.showQuickOpen = true }
+                .keyboardShortcut("p", modifiers: .command)
             Button("Go to Location…") { model?.isEditingLocation = true }
                 .keyboardShortcut("l", modifiers: .command)
         }

@@ -20,7 +20,19 @@ struct StatusBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(summary)
+            if let op = model.operation {
+                // A copy/move/compress/extract is running.
+                ProgressView()
+                    .controlSize(.mini)
+                Text(op.total > 0 ? "\(op.title) \(op.done) of \(op.total)" : op.title)
+                if op.total > 0 {
+                    ProgressView(value: op.fraction)
+                        .frame(width: 120)
+                        .controlSize(.mini)
+                }
+            } else {
+                Text(summary)
+            }
             Spacer()
             if let free = model.freeSpace {
                 Text("\(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) free")

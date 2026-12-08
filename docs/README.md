@@ -14,8 +14,8 @@ LemonFile is part of the 🍋 Lemon Mac App Collection. See the [main README](..
 ## At a glance
 
 - **SwiftUI app** built as a Swift Package (no Xcode project). `scripts/build-app.sh` wraps the binary into `build/LemonFile.app`.
-- **Three view modes:** List (Windows-style details table), Grid (Quick Look thumbnails), Gallery (large preview with a filmstrip).
-- **Custom GNOME-style header bar** in place of the macOS titlebar (it never overflows), with GNOME-style search (⌘F).
+- **Three view modes:** List (striped details table), Grid (Quick Look thumbnails), Gallery (large preview with a filmstrip).
+- **Custom header bar** in place of the macOS titlebar (it never overflows), where search (⌘F) turns the path bar into a search field.
 - **Inline rename** (F2, or right after New Folder / New File) with the name selected, like Finder.
 - **Right-click → Open in Terminal / Editor:** installed terminals (Ghostty, iTerm2, Warp, kitty, Alacritty, WezTerm, Terminal…) and editors (VS Code, Zed, Cursor, Sublime, JetBrains IDEs…) are found automatically.
 - **Open With ▸** lists every app that can open the file, with the default app first.

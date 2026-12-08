@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// State for one browser window: location, history, listing, selection,
-/// view options and file operations.
+/// State for one browser window: location, history, listing, selection and
+/// view options. File operations (copy/move/trash/undo…) live in
+/// FileOperations.swift.
 @MainActor
 final class BrowserModel: ObservableObject {
     enum ViewMode: String, CaseIterable, Identifiable {
@@ -18,29 +19,45 @@ final class BrowserModel: ObservableObject {
         }
     }
 
+    /// Sidebar "Recents": a virtual location filled from Spotlight.
+    static let recentsURL = URL(fileURLWithPath: "/.lemonfile-recents")
+    /// Archive types macOS can't open natively; double-click extracts them.
+    nonisolated static let extractsOnOpen: Set<String> = ["rar", "7z"]
+    static let trashURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash").normalized
+
     // MARK: Location & listing
     @Published private(set) var currentURL: URL
-    @Published private(set) var items: [FileItem] = []
+    @Published var items: [FileItem] = []
     @Published private(set) var loadError: String?
     @Published private(set) var isLoaded = false
     @Published private(set) var freeSpace: Int64?
     @Published private(set) var backStack: [URL] = []
     @Published private(set) var forwardStack: [URL] = []
+    /// Git status of the items in the current folder (when it's in a repo).
+    @Published private(set) var gitBadges: [URL: GitBadge] = [:]
 
     // MARK: UI state
-    @Published var selection: Set<URL> = []
+    @Published var selection: Set<URL> = [] {
+        didSet { QuickLookController.shared.selectionChanged(in: self) }
+    }
     @Published var searchText = ""
     @Published var sortOrder: [KeyPathComparator<FileItem>] = [
         KeyPathComparator(\FileItem.name, comparator: .localizedStandard)
     ]
     @Published var isEditingLocation = false
-    /// GNOME-style search: the path bar is replaced by a search field.
+    /// Search mode: the path bar is replaced by a search field.
     @Published var isSearching = false
     /// File open in the editor pane (right-click → Edit / ⌘E), if any.
     @Published var editingURL: URL?
     @Published var renameTarget: FileItem?
     @Published var renameText = ""
     @Published var alertMessage: String?
+    /// ⌘P quick open sheet.
+    @Published var showQuickOpen = false
+    /// A copy/move/compress/extract in progress (shown in the status bar).
+    @Published var operation: OperationProgress?
+    /// Columns currently shown by the grid (for ↑/↓ keyboard navigation).
+    var gridColumns = 1
 
     // MARK: Persisted preferences
     private let defaults = UserDefaults.standard
@@ -48,6 +65,8 @@ final class BrowserModel: ObservableObject {
     @Published var viewMode: ViewMode { didSet { if !DemoMode.isOn { defaults.set(viewMode.rawValue, forKey: "viewMode") } } }
     @Published var showHidden: Bool { didSet { defaults.set(showHidden, forKey: "showHidden"); reload() } }
     @Published var iconSize: Double { didSet { if !DemoMode.isOn { defaults.set(iconSize, forKey: "iconSize") } } }
+    @Published var showFolderSizes: Bool { didSet { defaults.set(showFolderSizes, forKey: "showFolderSizes") } }
+    @Published var showGitStatus: Bool { didSet { defaults.set(showGitStatus, forKey: "showGitStatus"); refreshGit() } }
 
     /// The window showing this browser (set by ContentView).
     weak var window: NSWindow?
@@ -64,8 +83,12 @@ final class BrowserModel: ObservableObject {
 
     private let watcher = DirectoryWatcher()
     private var loadTask: Task<Void, Never>?
+    private var gitTask: Task<Void, Never>?
     /// URLs placed on the pasteboard by "Cut"; a paste of exactly these moves instead of copies.
-    private static var cutURLs: [URL] = []
+    static var cutURLs: [URL] = []
+    /// Type-to-select: letters typed in quick succession.
+    private var typeBuffer = ""
+    private var typeBufferTime = Date.distantPast
 
     init(url: URL) {
         currentURL = url.normalized
@@ -73,20 +96,33 @@ final class BrowserModel: ObservableObject {
         showHidden = defaults.bool(forKey: "showHidden")
         let size = defaults.double(forKey: "iconSize")
         iconSize = size == 0 ? 72 : size
+        showFolderSizes = defaults.object(forKey: "showFolderSizes") as? Bool ?? true
+        showGitStatus = defaults.object(forKey: "showGitStatus") as? Bool ?? true
         Self.all.add(self)
         load()
     }
 
     // MARK: Derived
 
-    var title: String { currentURL.displayName }
+    var isRecents: Bool { currentURL == Self.recentsURL }
+    var isTrash: Bool { currentURL == Self.trashURL }
+    /// True for virtual locations (Recents) where you can't create or paste files.
+    var isVirtual: Bool { isRecents }
 
-    /// Filtered + sorted listing, folders first.
+    var title: String {
+        if isRecents { return "Recents" }
+        if isTrash { return "Trash" }
+        return currentURL.displayName
+    }
+
+    /// Filtered + sorted listing, folders first. Recents keeps Spotlight's
+    /// most-recently-used order.
     var displayItems: [FileItem] {
         var list = items
         if !searchText.isEmpty {
             list = list.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
         }
+        if isRecents { return list }
         list.sort(using: sortOrder)
         return list.filter(\.isFolder) + list.filter { !$0.isFolder }
     }
@@ -112,14 +148,17 @@ final class BrowserModel: ObservableObject {
         }
         currentURL = url
         selection = []
+        items = []
+        gitBadges = [:]
         endSearch()
         isEditingLocation = false
+        FolderSizes.shared.cancelPending()
         load()
     }
 
     var canGoBack: Bool { !backStack.isEmpty }
     var canGoForward: Bool { !forwardStack.isEmpty }
-    var canGoUp: Bool { currentURL.path != "/" }
+    var canGoUp: Bool { currentURL.path != "/" && !isVirtual }
 
     func goBack() {
         guard let prev = backStack.popLast() else { return }
@@ -142,6 +181,12 @@ final class BrowserModel: ObservableObject {
         selection = [child]
     }
 
+    /// Opens the folder containing `url` and selects it.
+    func reveal(_ url: URL) {
+        navigate(to: url.deletingLastPathComponent())
+        selection = [url.normalized]
+    }
+
     /// Handles text typed into the location bar. Accepts `~`, absolute paths,
     /// and paths relative to the current folder. A file path opens its parent
     /// and selects the file.
@@ -160,8 +205,7 @@ final class BrowserModel: ObservableObject {
         if isDir.boolValue {
             navigate(to: url)
         } else {
-            navigate(to: url.deletingLastPathComponent())
-            selection = [url.normalized]
+            reveal(url)
         }
         isEditingLocation = false
     }
@@ -202,7 +246,13 @@ final class BrowserModel: ObservableObject {
             return
         }
         for item in targets {
-            NSWorkspace.shared.open(item.url)
+            // macOS can't open RAR / 7z itself (Archive Utility fails on them),
+            // so LemonFile extracts those in place instead.
+            if Self.extractsOnOpen.contains(item.url.pathExtension.lowercased()) {
+                extract(item)
+            } else {
+                NSWorkspace.shared.open(item.url)
+            }
         }
     }
 
@@ -215,10 +265,11 @@ final class BrowserModel: ObservableObject {
     private func load(keepSelection: Bool = false) {
         let url = currentURL
         let hidden = showHidden
+        let recents = isRecents
         loadTask?.cancel()
         loadTask = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) {
-                Result { try FileItem.contents(of: url, showHidden: hidden) }
+                Result { recents ? Recents.items() : try FileItem.contents(of: url, showHidden: hidden) }
             }.value
             guard let self, !Task.isCancelled, url == self.currentURL else { return }
             switch result {
@@ -234,13 +285,32 @@ final class BrowserModel: ObservableObject {
                 self.selection = self.selection.intersection(present)
             }
             self.isLoaded = true
-            self.freeSpace = (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-                .volumeAvailableCapacityForImportantUsage
-            self.watcher.watch(url) { [weak self] in self?.reload() }
+            if recents {
+                self.freeSpace = nil
+                self.watcher.stop()
+            } else {
+                self.freeSpace = (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                    .volumeAvailableCapacityForImportantUsage
+                self.watcher.watch(url) { [weak self] in self?.reload() }
+            }
+            self.refreshGit()
         }
     }
 
-    // MARK: Selection (used by grid & gallery; the list's Table handles its own)
+    /// Re-reads git status for the current folder (if it's inside a repo).
+    func refreshGit() {
+        gitTask?.cancel()
+        guard showGitStatus, !isVirtual else { gitBadges = [:]; return }
+        let folder = currentURL
+        let names = items.map(\.url)
+        gitTask = Task { [weak self] in
+            let badges = await GitStatus.badges(for: names, in: folder)
+            guard let self, !Task.isCancelled, folder == self.currentURL else { return }
+            self.gitBadges = badges
+        }
+    }
+
+    // MARK: Selection & keyboard
 
     func click(_ item: FileItem, in ordered: [FileItem]) {
         let mods = NSEvent.modifierFlags
@@ -256,37 +326,35 @@ final class BrowserModel: ObservableObject {
         }
     }
 
-    // MARK: File operations
+    /// Arrow-key movement in grid view (`by` = ±1 for ←/→, ±columns for ↑/↓).
+    func moveSelection(by delta: Int) {
+        let list = displayItems
+        guard !list.isEmpty else { return }
+        let current = list.lastIndex { selection.contains($0.id) }
+        let next = current.map { min(max($0 + delta, 0), list.count - 1) } ?? 0
+        selection = [list[next].id]
+    }
+
+    /// Type-to-select: jump to the first item whose name starts with what
+    /// you've typed (letters typed within a second build up the prefix).
+    func typeSelect(_ characters: String) {
+        let now = Date()
+        typeBuffer = now.timeIntervalSince(typeBufferTime) < 1 ? typeBuffer + characters : characters
+        typeBufferTime = now
+        let prefix = typeBuffer.lowercased()
+        if let match = displayItems.first(where: { $0.name.lowercased().hasPrefix(prefix) }) {
+            selection = [match.id]
+        } else {
+            NSSound.beep()
+        }
+    }
+
+    // MARK: Helpers
 
     /// Folder that "Open in Terminal" should use for the given targets.
     func workingDirectory(for targets: [FileItem]) -> URL {
-        guard targets.count == 1, let item = targets.first else { return currentURL }
+        guard targets.count == 1, let item = targets.first else { return isVirtual ? FileManager.default.homeDirectoryForCurrentUser : currentURL }
         return item.isFolder ? item.url : item.url.deletingLastPathComponent()
-    }
-
-    func newFolder() {
-        let url = uniqueURL(named: "untitled folder", in: currentURL)
-        do {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-            afterCreate(url)
-        } catch { alertMessage = error.localizedDescription }
-    }
-
-    func newFile() {
-        let url = uniqueURL(named: "untitled.txt", in: currentURL)
-        if FileManager.default.createFile(atPath: url.path, contents: Data()) {
-            afterCreate(url)
-        } else {
-            alertMessage = "Couldn't create a file in this folder."
-        }
-    }
-
-    private func afterCreate(_ url: URL) {
-        if let item = FileItem(url: url) {
-            items.append(item)
-            selection = [item.id]
-            beginRename(item)
-        }
     }
 
     func beginRename(_ item: FileItem) {
@@ -303,29 +371,6 @@ final class BrowserModel: ObservableObject {
 
     func isRenaming(_ item: FileItem) -> Bool { renameTarget?.id == item.id }
 
-    func commitRename() {
-        guard let item = renameTarget else { return }
-        renameTarget = nil
-        let newName = renameText.trimmingCharacters(in: .whitespaces)
-        guard !newName.isEmpty, newName != item.url.lastPathComponent else { return }
-        guard !newName.contains("/") else { alertMessage = "Names can't contain “/”."; return }
-        let dest = item.url.deletingLastPathComponent().appendingPathComponent(newName)
-        do {
-            try FileManager.default.moveItem(at: item.url, to: dest)
-            selection = [dest.normalized]
-            reload()
-        } catch { alertMessage = error.localizedDescription }
-    }
-
-    func trash(_ targets: [FileItem]) {
-        for item in targets {
-            do { try FileManager.default.trashItem(at: item.url, resultingItemURL: nil) }
-            catch { alertMessage = error.localizedDescription }
-        }
-        selection.subtract(targets.map(\.id))
-        reload()
-    }
-
     func trashSelection() {
         // ⌘⌫ is a menu shortcut; don't trash files while the user is editing text.
         if NSApp.keyWindow?.firstResponder is NSText {
@@ -334,12 +379,6 @@ final class BrowserModel: ObservableObject {
         }
         trash(selectedItems)
     }
-
-    func duplicate(_ targets: [FileItem]) {
-        copyItems(targets.map(\.url), into: currentURL, move: false)
-    }
-
-    // MARK: Pasteboard
 
     func copyToPasteboard(_ targets: [FileItem], cut: Bool = false) {
         let urls = targets.map(\.url)
@@ -356,62 +395,11 @@ final class BrowserModel: ObservableObject {
     }
 
     var canPaste: Bool {
-        NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-    }
-
-    func paste(into folder: URL? = nil) {
-        let urls = (NSPasteboard.general.readObjects(
-            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL]) ?? []
-        guard !urls.isEmpty else { return }
-        let move = !Self.cutURLs.isEmpty && Set(Self.cutURLs) == Set(urls)
-        if move { Self.cutURLs = [] }
-        copyItems(urls, into: folder ?? currentURL, move: move)
-    }
-
-    /// Drag-and-drop into `folder`. Items already in that folder are ignored
-    /// (dragging a file around its own folder must not duplicate it), as is
-    /// dropping a folder into itself or one of its subfolders.
-    /// Returns false when there was nothing to do.
-    @discardableResult
-    func drop(_ urls: [URL], into folder: URL, move: Bool) -> Bool {
-        let dest = folder.normalized
-        let incoming = urls.map(\.normalized).filter { src in
-            src.deletingLastPathComponent().normalized != dest
-                && dest != src
-                && !dest.path.hasPrefix(src.path + "/")
-        }
-        guard !incoming.isEmpty else { return false }
-        copyItems(incoming, into: dest, move: move)
-        return true
-    }
-
-    /// Copies or moves files off the main thread, picking non-clashing names.
-    func copyItems(_ urls: [URL], into folder: URL, move: Bool) {
-        let targets = urls.map { src -> (URL, URL) in
-            let sameFolder = src.deletingLastPathComponent().normalized == folder.normalized
-            if move && sameFolder { return (src, src) }
-            return (src, uniqueURL(named: src.lastPathComponent, in: folder, copySuffix: sameFolder))
-        }
-        Task {
-            let errors = await Task.detached(priority: .userInitiated) { () -> [String] in
-                var errors: [String] = []
-                for (src, dst) in targets where src != dst {
-                    do {
-                        if move { try FileManager.default.moveItem(at: src, to: dst) }
-                        else { try FileManager.default.copyItem(at: src, to: dst) }
-                    } catch { errors.append(error.localizedDescription) }
-                }
-                return errors
-            }.value
-            if !errors.isEmpty { alertMessage = errors.joined(separator: "\n") }
-            selection = Set(targets.map { $0.1.normalized })
-            reload()
-        }
+        !isVirtual && NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
     }
 
     /// "name", "name 2", "name 3"… (or "name copy", "name copy 2" when duplicating).
-    func uniqueURL(named name: String, in folder: URL, copySuffix: Bool = false) -> URL {
+    nonisolated static func uniqueURL(named name: String, in folder: URL, copySuffix: Bool = false) -> URL {
         let fm = FileManager.default
         let ext = (name as NSString).pathExtension
         let base = (name as NSString).deletingPathExtension
@@ -425,6 +413,10 @@ final class BrowserModel: ObservableObject {
             n += 1
         }
         return candidate
+    }
+
+    func uniqueURL(named name: String, in folder: URL, copySuffix: Bool = false) -> URL {
+        Self.uniqueURL(named: name, in: folder, copySuffix: copySuffix)
     }
 
     // MARK: External apps
@@ -457,4 +449,12 @@ final class BrowserModel: ObservableObject {
     // MARK: Zoom
 
     func zoom(by delta: Double) { iconSize = min(256, max(32, iconSize + delta)) }
+}
+
+/// Progress of a long-running file operation, shown in the status bar.
+struct OperationProgress: Equatable {
+    var title: String
+    var done: Int
+    var total: Int
+    var fraction: Double { total == 0 ? 0 : Double(done) / Double(total) }
 }

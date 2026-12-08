@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Clickable breadcrumb of the current location (GNOME/Nautilus style).
+/// Clickable breadcrumb of the current location.
 /// Double-click or ⌘L to type a path instead.
 struct PathBar: View {
     @ObservedObject var model: BrowserModel
@@ -17,6 +17,9 @@ struct PathBar: View {
     private static let maxVisible = 6
 
     private var segments: [Segment] {
+        if model.isRecents {
+            return [Segment(id: 0, url: BrowserModel.recentsURL, name: "Recents", symbol: "clock")]
+        }
         let home = FileManager.default.homeDirectoryForCurrentUser.normalized
         var chain: [URL] = []
         var u = model.currentURL
@@ -29,7 +32,9 @@ struct PathBar: View {
         }
         return chain.enumerated().map { i, url in
             let parts = url.pathComponents
-            if url == home {
+            if url == BrowserModel.trashURL {
+                return Segment(id: i, url: url, name: "Trash", symbol: "trash")
+            } else if url == home {
                 return Segment(id: i, url: url, name: "Home", symbol: "house")
             } else if url.path == "/" {
                 return Segment(id: i, url: url, name: url.displayName, symbol: "internaldrive")
@@ -63,9 +68,13 @@ struct PathBar: View {
                         ForEach([Self.maxVisible, 4, 3, 2, 1], id: \.self) { n in
                             crumbs(maxVisible: n)
                         }
+                        // Even the current folder alone doesn't fit (very long
+                        // name): let its name truncate instead of overflowing.
+                        crumbs(maxVisible: 1, truncating: true)
                     }
                     Spacer(minLength: 0)
                 }
+                .clipped()
                 .padding(.horizontal, 4)
                 .frame(height: 26)
                 .contentShape(Rectangle())
@@ -76,7 +85,16 @@ struct PathBar: View {
         .frame(minWidth: 60, maxWidth: .infinity)
     }
 
-    private func crumbs(maxVisible: Int) -> some View {
+    @ViewBuilder
+    private func crumbs(maxVisible: Int, truncating: Bool = false) -> some View {
+        if truncating {
+            crumbRow(maxVisible: maxVisible)
+        } else {
+            crumbRow(maxVisible: maxVisible).fixedSize()
+        }
+    }
+
+    private func crumbRow(maxVisible: Int) -> some View {
         let all = segments
         let visible = all.suffix(maxVisible)
         let hidden = all.dropLast(visible.count)
@@ -93,12 +111,11 @@ struct PathBar: View {
                     model.navigate(to: seg.url)
                 }
                 .dropDestination(for: URL.self) { urls, _ in
-                    model.drop(urls, into: seg.url, move: true)
+                    model.drop(urls, into: seg.url)
                 }
                 if seg.id != all.last?.id { separator }
             }
         }
-        .fixedSize()
     }
 
     private var separator: some View {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// GNOME-style header bar. The window's titlebar is hidden
+/// The window's header bar. The window's titlebar is hidden
 /// (`.windowStyle(.hiddenTitleBar)`) and this view is drawn at the top of the
 /// file area instead. It's laid out entirely by SwiftUI, so there's no
 /// NSToolbar overflow menu and nothing to prioritise.
@@ -16,7 +16,7 @@ import SwiftUI
 /// - Below `compactWidth`, the view-mode buttons move into
 ///   the ⋯ menu. The bar's width comes from the window, never from its own
 ///   content, so switching layouts can't feed back into the layout.
-/// - Search follows GNOME Files: the 🔍 button (⌘F) turns the path bar into a
+/// - Search: the 🔍 button (⌘F) turns the path bar into a
 ///   search field; Esc closes it and clears the filter.
 struct HeaderBar: View {
     @ObservedObject var model: BrowserModel

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// "Properties" window (⌘I or right-click → Properties), modelled on
-/// GNOME / Windows: General · Permissions · Metadata tabs.
+/// General · Permissions · Metadata tabs.
 struct PropertiesView: View {
     @StateObject private var model: PropertiesModel
 

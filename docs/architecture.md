@@ -15,7 +15,11 @@ Sources/LemonFile/
   LemonFileApp.swift          @main App: WindowGroup(for: URL), hidden titlebar, Settings, commands
   DemoMode.swift              Debug-only screenshot mode (demo folder, hides personal sidebar data)
   Model/
-    FileItem.swift            One directory entry + URL.normalized helper
+    FileItem.swift            One directory entry (incl. Finder tags) + URL.normalized helper
+    FileOperations.swift      Copy/move/trash/rename/create with undo, name-clash prompts, progress,
+                              compress/extract, tags, Empty Trash
+    QuickLookAndKeys.swift    Quick Look panel controller + app-wide keys (Space, type-to-select, grid arrows)
+    Extras.swift              Recents (Spotlight), GitStatus, FolderSizes, tag colours, badge views
     BrowserModel.swift        Per-window state: location, history, listing, selection, file ops
     DirectoryWatcher.swift    kqueue watcher that reloads on changes
     AppCatalog.swift          Finds and launches terminals, editors and "Open With" apps
@@ -27,7 +31,7 @@ Sources/LemonFile/
   Views/
     ContentView.swift         Window layout, error alert, FileArea (picks the view mode)
     EditorPane.swift          EditableFileArea (files + editor split) and the EditorPane
-    HeaderBar.swift           Custom GNOME-style header bar (replaces the titlebar) + HeaderButton
+    HeaderBar.swift           Custom header bar (replaces the titlebar) + HeaderButton
     WindowChrome.swift        One-time AppKit window setup: 52pt transparent titlebar
     PathBar.swift             Breadcrumb path bar with an editable location field
     InlineRenameField.swift   AppKit NSTextField for in-place rename (focus + selected range)
@@ -40,6 +44,7 @@ Sources/LemonFile/
     StatusBar.swift           Plain bottom bar: item counts, free space, zoom slider
     Commands.swift            Menu bar commands and keyboard shortcuts
     SettingsView.swift        Default terminal and editor pickers
+    QuickOpenView.swift       ⌘P fuzzy finder (index + search)
     PermissionsView.swift     Permissions panel (first-launch sheet + Settings tab)
     PropertiesView.swift      Properties window: General · Permissions · Metadata tabs
 ```
@@ -134,3 +139,30 @@ A UI probe verified it in a real window:
 - With the editor on the right in a window too narrow to split, the editor fills the file area.
 - ⌘S saved to disk.
 - ⌘E closed the pane while the text view had focus (after the key-window fallback).
+
+### Undo
+File operations reduce to *moves* and *created items*, recorded in a `FileChange`:
+- **Moves:** rename, move, trash (a move into the Trash), and Replace (trashing the old item first).
+- **Created items:** copies, new items, archives, extracted files.
+
+`record(_:as:)` registers an undo on the window's `UndoManager`. Undo trashes the created items and moves everything back in reverse order. Redo moves forward again and restores the created items from where undo left them in the Trash. A closure that re-registers itself with undo and redo swapped gives redo for free, because registrations made while undoing go on the redo stack. Edit → Undo reaches it through the responder chain (the window's `undoManager`), so text fields still get their own text undo.
+
+### Transfers and name clashes
+`transfer(_:into:move:name:)` resolves clashes up front on the main thread (`NSAlert`: Keep Both / Replace / Skip / Stop, with *Apply to all*), trashes items being replaced, then runs the copies or moves in a detached task. It reports progress to `model.operation` if the work takes more than 400 ms. `drop(_:into:)` decides move or copy like Finder: it compares `volumeIdentifier`, and ⌥ forces a copy.
+
+### Quick Look and keys
+`AppDelegate` is an `NSResponder` and implements `acceptsPreviewPanelControl` / `begin…` / `endPreviewPanelControl`. `QLPreviewPanel` finds its controller in the responder chain, which includes the app delegate. `QuickLookController` is the data source, and its `handle event` delegate turns arrow keys into `moveSelection`. `KeyboardController` is a local `NSEvent` key-down monitor that handles Space (Quick Look), Return (open), grid arrows (using `model.gridColumns`, measured by the grid) and type-to-select. It acts only when the key window is a browser with no sheet, no rename in progress, and no text view or field as first responder.
+
+### Recents, git and folder sizes
+- **Recents** is a virtual location (`BrowserModel.recentsURL`), filled by a synchronous `MDQuery` (last used in the last 30 days, `public.content`, scoped to Home) on a background thread. New / Paste / Go Up are disabled there.
+- **Git status** finds the repo root by walking up to a `.git`, runs `git status --porcelain=v1 -z -unormal` from a real git binary (never the `/usr/bin/git` stub), and maps the results to the items shown. That includes "contains changes" for folders and "untracked" for items inside an untracked folder.
+- **FolderSizes** is a shared queue: two walks at a time at background priority, cached for 60 s, with queued work dropped on navigation.
+
+All of this was exercised by a probe in the real app:
+- undo and redo of rename, trash, duplicate and new folder
+- Keep Both, Replace, and undoing a Replace
+- a drag-move and its undo
+- compress and extract, including a fix so single-file zips don't store the parent folder
+- RAR4 and RAR5 extraction with the built-in `bsdtar`
+- tags, folder size, type-to-select, the quick-open search, and git badges (M, U, •)
+- Quick Look opened by a queued Space key

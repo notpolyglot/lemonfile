@@ -1,4 +1,5 @@
 import AppKit
+import Quartz
 import SwiftUI
 
 @main
@@ -32,7 +33,17 @@ enum WindowID {
     static let properties = "properties"
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSResponder, NSApplicationDelegate {
+    // Quick Look: the panel looks for a controller in the responder chain,
+    // which includes the app delegate.
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { QuickLookController.shared.beginControl(panel) }
+    }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { QuickLookController.shared.endControl(panel) }
+    }
+
     /// Quitting with unsaved edits in the gallery text editor asks first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
@@ -44,5 +55,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when run via `swift run` (no .app bundle).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        MainActor.assumeIsolated { KeyboardController.install() }
     }
 }

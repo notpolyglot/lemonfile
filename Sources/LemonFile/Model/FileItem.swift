@@ -29,6 +29,8 @@ struct FileItem: Identifiable, Hashable {
     let created: Date?
     let kind: String
     let contentType: UTType?
+    /// Finder tags ("Red", "Work"…).
+    let tags: [String]
 
     var id: URL { url }
 
@@ -46,7 +48,7 @@ struct FileItem: Identifiable, Hashable {
     static let resourceKeys: [URLResourceKey] = [
         .isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey,
         .fileSizeKey, .contentModificationDateKey, .creationDateKey,
-        .localizedTypeDescriptionKey, .contentTypeKey,
+        .localizedTypeDescriptionKey, .contentTypeKey, .tagNamesKey,
     ]
 
     init?(url rawURL: URL) {
@@ -68,6 +70,7 @@ struct FileItem: Identifiable, Hashable {
         self.created = v.creationDate
         self.kind = v.localizedTypeDescription ?? (isDir ? "Folder" : "Document")
         self.contentType = v.contentType
+        self.tags = v.tagNames ?? []
     }
 
     static func contents(of dir: URL, showHidden: Bool) throws -> [FileItem] {

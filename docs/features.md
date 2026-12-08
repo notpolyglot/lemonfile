@@ -14,20 +14,23 @@
 └──────────────┴───────────────────────────────────────────────────────┘
 ```
 
-- **Header bar:** a custom GNOME-style bar that replaces the macOS titlebar. Left to right: sidebar toggle, back/forward, the **path bar**, then search, the list/grid/gallery buttons and the ⋯ menu, all on Liquid Glass capsules. Drag empty parts of the bar to move the window, or double-click to zoom it. The traffic lights line up with it. **It never overflows:** below 520pt the view buttons move into the ⋯ menu, and the path bar shows fewer folders. Back/forward are always there.
+- **Header bar:** a custom bar that replaces the macOS titlebar. Left to right: sidebar toggle, back/forward, the **path bar**, then search, the list/grid/gallery buttons and the ⋯ menu, all on Liquid Glass capsules. Drag empty parts of the bar to move the window, or double-click to zoom it. The traffic lights line up with it. **It never overflows:** below 520pt the view buttons move into the ⋯ menu, and the path bar shows fewer folders. Back/forward are always there.
 - **Path bar:** click a segment to jump to that folder. Paths under Home start with a ⌂ Home crumb, and volumes start with a drive crumb. Leading folders collapse into `…` to fit the space, down to just the current folder. **Double-click it or press ⌘L** to type a path; `~`, absolute and relative paths all work. Typing a file's path opens its folder and selects the file. You can drop files on a crumb to move them there.
 - **Sidebar** (custom rows in the macOS 26 Finder style: the selected row is a soft grey pill with an accent-coloured icon and label; other rows get a faint highlight on hover):
-  - *Places*: Home, Desktop, Documents, Downloads, Pictures, Music, Movies, Applications.
+  - **Recents** (on its own at the top): files you've opened in the last 30 days, newest first, from Spotlight.
+  - *Favourites*: Home, Desktop, Documents, Downloads, Pictures, Music, Movies, Applications.
   - *Bookmarks*: drag folders in, or right-click a folder and choose *Add to Sidebar*. Right-click a bookmark to remove it.
   - *Devices*: mounted volumes, with an eject button on removable drives.
+  - **Trash** (on its own at the bottom): right-click → *Empty Trash…*. Viewing the Trash needs Full Disk Access, which macOS protects.
+  - Drop files onto any sidebar folder to move them there (onto Trash to trash them).
 - **Status bar:** a plain strip along the bottom of the file view. Shows item count, selection count and size, free space, and an icon-size slider in grid mode.
-- **Search** (🔍 or ⌘F) works like GNOME Files: the path bar turns into a search field that filters the current folder as you type. Esc closes it and clears the filter, and so does navigating to another folder.
+- **Search** (🔍 or ⌘F): the path bar turns into a search field that filters the current folder as you type. Esc closes it and clears the filter, and so does navigating to another folder.
 
 ## View modes (⌘1 / ⌘2 / ⌘3)
 
 | Mode | Description |
 |---|---|
-| **List** | Windows 10 "Details" table with Name, Date modified, Type and Size columns, with **striped rows**. Click a header to sort; folders always come first. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. |
+| **List** | A details table with Name, Date modified, Type and Size columns, with **striped rows**. Click a header to sort; folders always come first. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. |
 | **Grid** | Icons with live **Quick Look thumbnails** for images, PDFs, videos, fonts and more. Change the size with ⌘= / ⌘- or the status bar slider (32–256 pt). ⌘-click to toggle, ⇧-click for a range. |
 | **Gallery** | A large preview of the selected file, with a Finder-style filmstrip underneath (a plain row of thumbnails; the selected one has a soft grey frame). The file name only appears while renaming (F2). ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. **Text files open in a built-in mini editor** (see below). |
 
@@ -68,6 +71,52 @@ In gallery view, text files (plain text, Markdown, code, JSON/YAML/config and si
 | **Permissions** | Owner, group, locked, a read/write/execute grid for owner/group/everyone, mode as `rwxr-xr-x (755)`. Advanced: volume, file system, inode, hard links. |
 | **Metadata** | **All** Spotlight metadata with macOS's own readable names, ImageIO sections for images (EXIF, TIFF, GPS, JFIF…), and extended attributes (quarantine, where-from, tags…). Has a filter field. Right-click any value to copy it. |
 
+## Quick Look (Space)
+
+Press **Space** (or ⌘Y, or right-click → Quick Look) to preview the selection in the system Quick Look panel. Images, PDFs, video, audio, documents and code all work. While it's open, the arrow keys move through the folder and the preview follows. Space closes it.
+
+## Undo (⌘Z)
+
+Every file operation can be undone with **⌘Z** and redone with **⇧⌘Z**, from Edit → Undo / Redo:
+
+- rename, move (cut/paste, drag and drop), copy, duplicate
+- Move to Trash (puts the items back where they were)
+- New Folder / New File, Compress, Extract
+- Replace: the item that was replaced comes back
+
+Emptying the Trash can't be undone, and the app asks first.
+
+## Copying, moving and name clashes
+
+- **Drag and drop onto folders:** drop files on a folder in the list or grid, on a sidebar folder, or on a path bar crumb. Like Finder, on the same disk it **moves**, to another disk it **copies**, and holding **⌥** always copies. Each target highlights while you drag over it.
+- **Name clashes:** if an item with the same name is already there, you're asked: **Keep Both** (adds " 2"), **Replace** (the old one goes to the Trash, so ⌘Z brings it back), **Skip** or **Stop**. *Apply to all* answers for the rest.
+- **Progress:** anything that takes more than a moment shows its progress ("Copying 12 items… 4 of 12") in the status bar.
+
+## Quick open (⌘P)
+
+Press **⌘P** and type part of a name to find any file or folder **below the current folder**, including subfolders. It uses fuzzy matching, so `lmnstd` finds `lemonade-stand.json`, and matches at the start of a name or word rank highest. ↑ / ↓ choose and Return opens: folders open, and files are shown selected in their folder. It skips `node_modules`, `.git`, `~/Library` and package contents, and searches up to 60,000 items.
+
+## Keyboard
+
+- **Type to select:** start typing a name to jump to the first match. Letters typed within a second build up the name.
+- **Grid view:** the arrow keys move the selection, ↑ / ↓ by a whole row.
+- **Return** opens the selection.
+
+None of these apply while you're typing in a text field or the editor.
+
+## Compress & extract
+
+- **Compress:** right-click → *Compress “name”* makes `name.zip`, and several items make `Archive.zip`. A folder keeps its folder inside the zip, the same as Finder.
+- **Extract Here:** for `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`, `.tar.xz`, `.gz`, `.bz2` and `.xz`. A single top-level item lands next to the archive, and several go into a folder named after the archive, like Archive Utility. `__MACOSX` clutter is dropped.
+- **RAR works without `unrar`:** extraction uses the `bsdtar` (libarchive) built into macOS, which reads RAR4 and RAR5. Finder's Archive Utility can't. Password-protected and multi-part RARs aren't supported.
+- **Double-click a `.rar` or `.7z`** to extract it right there, since macOS can't open them itself. On many Macs `.rar` is claimed by VLC, so LemonFile also shows the generic archive icon for them instead of VLC's.
+
+## Tags, folder sizes & git
+
+- **Finder tags:** coloured dots next to names (up to three, like Finder). Right-click → **Tags ▸** to add or remove Red, Orange, Yellow, Green, Blue, Purple or Gray on all selected items. Custom tags show as a grey ring.
+- **Folder sizes:** the list's Size column shows each folder's total size, calculated in the background (two at a time, cached for a minute) and shown as "—" until ready. Turn it off with View → *Hide Folder Sizes*.
+- **Git status:** inside a git repository, files get a coloured letter: **M** modified, **A** added, **U** untracked, **D** deleted, **R** renamed, **!** conflict. Folders with changes inside get a **•**. It only uses a real git install (Homebrew or the Xcode tools), so it never triggers the "install developer tools" popup. View → *Hide Git Status* turns it off.
+
 ## Right-click menu
 
 **On a file or selection:**
@@ -76,11 +125,14 @@ In gallery view, text files (plain text, Markdown, code, JSON/YAML/config and si
 - **Show Package Contents** (apps and other bundles such as `.app`, `.bundle` or `.photoslibrary`): browse inside the bundle, like Finder. Double-clicking a bundle still opens it.
 - **Open in Terminal ▸**: opens in the folder, or for a file, in the folder that contains it
 - **Open in VS Code / Zed / …**: one item per editor, or a submenu if you have more than 3
+- **Quick Look** (or Space)
 - Cut · Copy · Paste Into Folder · Duplicate · Rename · Move to Trash
+- **Compress** (one item → `Name.zip`, several → `Archive.zip`) · **Extract Here** (archives) · **Share…** (AirDrop, Messages, Mail…) · **Tags ▸**
 - Copy Path(s) · Show in Finder · Add to Sidebar
 - **Properties**
 
 **On empty space:**
+- Empty Trash… (when viewing the Trash)
 - New Folder · New File · Paste
 - Open the current folder in a terminal or editor
 - Show Hidden Files · View As ▸
@@ -95,7 +147,12 @@ Sidebar items also have *Open in ‹terminal›*, *Open in ‹editor›* and *Co
 |---|---|
 | Back / Forward | ⌘[ / ⌘] |
 | Enclosing folder | ⌘↑ |
-| Open selection | ⌘↓ (or double-click; Return in gallery) |
+| Open selection | Return, ⌘↓ or double-click |
+| Quick Look | Space or ⌘Y (← → / ↑ ↓ move through files while it's open) |
+| Quick open (find any file or folder below this one) | ⌘P |
+| Undo / Redo file operations | ⌘Z / ⇧⌘Z |
+| Jump to a file by name | just start typing its name |
+| Move the selection in grid view | arrow keys |
 | Go to location | ⌘L |
 | Search folder | ⌘F (Esc closes) |
 | New window | ⌘N |

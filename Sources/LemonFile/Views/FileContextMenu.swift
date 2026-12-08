@@ -16,6 +16,10 @@ struct FileContextMenu: View {
 
     @ViewBuilder private var itemMenu: some View {
         Button("Open") { model.open(items) }
+        Button("Quick Look") {
+            model.selection = Set(items.map(\.id))
+            QuickLookController.shared.toggle(for: model)
+        }
         if items.count == 1 {
             OpenWithMenu(urls: [items[0].url])
         }
@@ -48,6 +52,18 @@ struct FileContextMenu: View {
         Button("Move to Trash", role: .destructive) { model.trash(items) }
 
         Divider()
+        Button(items.count == 1 ? "Compress “\(items[0].name)”" : "Compress \(items.count) Items") {
+            model.compress(items)
+        }
+        if items.count == 1, BrowserModel.isArchive(items[0]) {
+            Button("Extract Here") { model.extract(items[0]) }
+        }
+        ShareLink(items: items.map(\.url)) {
+            Label("Share…", systemImage: "square.and.arrow.up")
+        }
+        tagsMenu
+
+        Divider()
         Button(items.count == 1 ? "Copy Path" : "Copy Paths") { model.copyPaths(items) }
         Button("Show in Finder") { model.revealInFinder(items) }
         if items.count == 1, items[0].isFolder {
@@ -62,8 +78,14 @@ struct FileContextMenu: View {
     // MARK: Background menu
 
     @ViewBuilder private var backgroundMenu: some View {
+        if model.isTrash {
+            Button("Empty Trash…") { model.emptyTrash() }
+            Divider()
+        }
         Button("New Folder") { model.newFolder() }
+            .disabled(model.isVirtual)
         Button("New File") { model.newFile() }
+            .disabled(model.isVirtual)
         Button("Paste") { model.paste() }
             .disabled(!model.canPaste)
 
@@ -85,6 +107,27 @@ struct FileContextMenu: View {
         Button("Add to Sidebar") { Bookmarks.shared.add(model.currentURL) }
         Divider()
         Button("Properties") { openWindow(id: WindowID.properties, value: model.currentURL) }
+    }
+
+    // MARK: Tags
+
+    /// Finder tags: tick to add or remove a colour on every selected item.
+    @ViewBuilder private var tagsMenu: some View {
+        Menu("Tags") {
+            ForEach(TagColors.standard, id: \.self) { tag in
+                let all = items.allSatisfy { $0.tags.contains(tag) }
+                Button {
+                    model.setTag(tag, on: !all, for: items)
+                } label: {
+                    Label {
+                        Text(tag)
+                    } icon: {
+                        Image(systemName: all ? "checkmark.circle.fill" : "circle.fill")
+                    }
+                }
+                .tint(TagColors.color(for: tag))
+            }
+        }
     }
 
     // MARK: Terminals & editors

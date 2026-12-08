@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Places, user bookmarks and mounted drives, drawn with custom rows in the
+/// Recents, favourite folders, user bookmarks, mounted drives and Trash, drawn with custom rows in the
 /// macOS 26 Finder style: the selected row gets a soft grey pill with an
 /// accent-coloured icon and label, not a solid accent fill.
 struct SidebarView: View {
@@ -12,7 +12,11 @@ struct SidebarView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
-                SidebarHeader("Places")
+                // Recents sits on its own above the folders.
+                row("Recents", symbol: "clock", url: BrowserModel.recentsURL, acceptsDrops: false)
+                    .padding(.top, 8)
+
+                SidebarHeader("Favourites")
                 ForEach(Place.standard) { place in
                     row(place.name, symbol: place.symbol, url: place.url)
                         .contextMenu { folderMenu(place.url) }
@@ -62,6 +66,13 @@ struct SidebarView: View {
                     }
                     .contextMenu { folderMenu(vol.url) }
                 }
+            
+                // Trash on its own at the bottom.
+                Divider().padding(.vertical, 8).padding(.horizontal, 10)
+                row("Trash", symbol: "trash", url: BrowserModel.trashURL)
+                    .contextMenu {
+                        Button("Empty Trash…") { model.emptyTrash() }
+                    }
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 10)
@@ -74,11 +85,13 @@ struct SidebarView: View {
         VolumeMonitor.Volume(name: "Macintosh HD", url: URL(fileURLWithPath: "/"), isEjectable: false, isInternal: true)
     ]
 
-    private func row(_ title: String, symbol: String, url: URL,
+    private func row(_ title: String, symbol: String, url: URL, acceptsDrops: Bool = true,
                      @ViewBuilder trailing: () -> some View = { EmptyView() }) -> some View {
         SidebarRow(title: title, symbol: symbol, isSelected: model.currentURL == url, trailing: trailing()) {
             model.navigate(to: url)
         }
+        // Drop files on a sidebar folder to move them there (Trash = move to Trash).
+        .modifier(SidebarDropTarget(model: model, url: url, enabled: acceptsDrops))
     }
 
     @ViewBuilder
@@ -142,5 +155,28 @@ private struct SidebarRow<Trailing: View>: View {
         .onTapGesture(perform: action)
         .onHover { hovering = $0 }
         .help(title)
+    }
+}
+
+/// Drop target for a sidebar row, with a highlight while dragging over it.
+private struct SidebarDropTarget: ViewModifier {
+    @ObservedObject var model: BrowserModel
+    let url: URL
+    let enabled: Bool
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.accentColor.opacity(targeted ? 0.25 : 0))
+                )
+                .dropDestination(for: URL.self) { urls, _ in
+                    model.drop(urls, into: url)
+                } isTargeted: { targeted = $0 }
+        } else {
+            content
+        }
     }
 }

@@ -50,6 +50,7 @@ struct ContentView: View {
                 showPermissions = true
             }
         }
+        .sheet(isPresented: $model.showQuickOpen) { QuickOpenView(model: model) }
         .sheet(isPresented: $showPermissions, onDismiss: {
             PermissionsManager.shared.markOnboardingShown()
             model.reload()
@@ -81,11 +82,23 @@ struct FileArea: View {
         let items = model.displayItems
         Group {
             if let error = model.loadError {
-                ContentUnavailableView("Can't Open Folder", systemImage: "lock", description: Text(error))
+                ContentUnavailableView {
+                    Label(model.isTrash ? "Can't Open the Trash" : "Can't Open Folder", systemImage: "lock")
+                } description: {
+                    Text(model.isTrash || error.localizedCaseInsensitiveContains("permission")
+                         ? "macOS needs Full Disk Access to show this. Turn it on in Settings → Permissions."
+                         : error)
+                } actions: {
+                    if model.isTrash || error.localizedCaseInsensitiveContains("permission") {
+                        SettingsLink { Text("Open Settings…") }
+                    }
+                }
             } else if items.isEmpty && model.isLoaded {
                 ContentUnavailableView(
-                    model.searchText.isEmpty ? "Folder Is Empty" : "No Results",
-                    systemImage: model.searchText.isEmpty ? "folder" : "magnifyingglass"
+                    !model.searchText.isEmpty ? "No Results"
+                        : model.isRecents ? "No Recent Files" : model.isTrash ? "Trash Is Empty" : "Folder Is Empty",
+                    systemImage: !model.searchText.isEmpty ? "magnifyingglass"
+                        : model.isRecents ? "clock" : model.isTrash ? "trash" : "folder"
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
