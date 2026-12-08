@@ -27,7 +27,12 @@ final class BrowserModel: ObservableObject {
 
     // MARK: Location & listing
     @Published private(set) var currentURL: URL
-    @Published var items: [FileItem] = []
+    @Published var items: [FileItem] = [] { didSet { updateDisplayItems() } }
+    /// Filtered + sorted listing, folders first (cached; recomputed only when
+    /// the items, search or sort order change, not on every redraw).
+    @Published private(set) var displayItems: [FileItem] = []
+    /// True while a folder is loading for longer than a moment (shows a spinner).
+    @Published private(set) var isSlowLoading = false
     @Published private(set) var loadError: String?
     @Published private(set) var isLoaded = false
     @Published private(set) var freeSpace: Int64?
@@ -40,10 +45,10 @@ final class BrowserModel: ObservableObject {
     @Published var selection: Set<URL> = [] {
         didSet { QuickLookController.shared.selectionChanged(in: self) }
     }
-    @Published var searchText = ""
+    @Published var searchText = "" { didSet { updateDisplayItems() } }
     @Published var sortOrder: [KeyPathComparator<FileItem>] = [
         KeyPathComparator(\FileItem.name, comparator: .localizedStandard)
-    ]
+    ] { didSet { updateDisplayItems() } }
     @Published var isEditingLocation = false
     /// Search mode: the path bar is replaced by a search field.
     @Published var isSearching = false
@@ -115,16 +120,17 @@ final class BrowserModel: ObservableObject {
         return currentURL.displayName
     }
 
-    /// Filtered + sorted listing, folders first. Recents keeps Spotlight's
-    /// most-recently-used order.
-    var displayItems: [FileItem] {
+    /// Recents keeps Spotlight's most-recently-used order.
+    private func updateDisplayItems() {
         var list = items
         if !searchText.isEmpty {
             list = list.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
         }
-        if isRecents { return list }
-        list.sort(using: sortOrder)
-        return list.filter(\.isFolder) + list.filter { !$0.isFolder }
+        if !isRecents {
+            list.sort(using: sortOrder)
+            list = list.filter(\.isFolder) + list.filter { !$0.isFolder }
+        }
+        if list != displayItems { displayItems = list }
     }
 
     var selectedItems: [FileItem] { items.filter { selection.contains($0.id) } }
@@ -148,7 +154,9 @@ final class BrowserModel: ObservableObject {
         }
         currentURL = url
         selection = []
-        items = []
+        // Don't clear the list here: the old one stays until the new folder's
+        // items arrive (a few ms), so there's never an "empty folder" flash.
+        isLoaded = false
         gitBadges = [:]
         endSearch()
         isEditingLocation = false
@@ -267,11 +275,19 @@ final class BrowserModel: ObservableObject {
         let hidden = showHidden
         let recents = isRecents
         loadTask?.cancel()
+        let started = isLoaded
         loadTask = Task { [weak self] in
+            // Only show a spinner if loading is genuinely slow (network drives…).
+            let spinner = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(250))
+                if !Task.isCancelled, !started { self?.isSlowLoading = true }
+            }
             let result = await Task.detached(priority: .userInitiated) {
                 Result { recents ? Recents.items() : try FileItem.contents(of: url, showHidden: hidden) }
             }.value
+            spinner.cancel()
             guard let self, !Task.isCancelled, url == self.currentURL else { return }
+            self.isSlowLoading = false
             switch result {
             case .success(let list):
                 self.items = list
@@ -289,11 +305,23 @@ final class BrowserModel: ObservableObject {
                 self.freeSpace = nil
                 self.watcher.stop()
             } else {
-                self.freeSpace = (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-                    .volumeAvailableCapacityForImportantUsage
                 self.watcher.watch(url) { [weak self] in self?.reload() }
+                self.updateFreeSpace(for: url)
             }
             self.refreshGit()
+        }
+    }
+
+    /// "Free space" is a slow call (macOS includes purgeable space), so it runs
+    /// off the main thread and never delays showing the files.
+    private func updateFreeSpace(for url: URL) {
+        Task { [weak self] in
+            let free = await Task.detached(priority: .utility) {
+                (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                    .volumeAvailableCapacityForImportantUsage
+            }.value
+            guard let self, url == self.currentURL else { return }
+            self.freeSpace = free
         }
     }
 

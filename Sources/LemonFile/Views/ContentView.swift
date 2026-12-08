@@ -93,6 +93,8 @@ struct FileArea: View {
                         SettingsLink { Text("Open Settings…") }
                     }
                 }
+            } else if model.isSlowLoading {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if items.isEmpty && model.isLoaded {
                 ContentUnavailableView(
                     !model.searchText.isEmpty ? "No Results"

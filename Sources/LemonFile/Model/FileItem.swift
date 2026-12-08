@@ -48,14 +48,16 @@ struct FileItem: Identifiable, Hashable {
     static let resourceKeys: [URLResourceKey] = [
         .isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey,
         .fileSizeKey, .contentModificationDateKey, .creationDateKey,
-        .localizedTypeDescriptionKey, .contentTypeKey, .tagNamesKey,
+        .localizedTypeDescriptionKey, .contentTypeKey, .tagNamesKey, .localizedNameKey,
     ]
 
     init?(url rawURL: URL) {
+        // Read from the URL contentsOfDirectory returned: its values were
+        // prefetched in one batch. (A rebuilt URL would re-read every key.)
+        guard let v = try? rawURL.resourceValues(forKeys: Set(Self.resourceKeys)) else { return nil }
         let url = rawURL.normalized
-        guard let v = try? url.resourceValues(forKeys: Set(Self.resourceKeys)) else { return nil }
         self.url = url
-        self.name = FileManager.default.displayName(atPath: url.path)
+        self.name = v.localizedName ?? url.lastPathComponent
         self.isSymlink = v.isSymbolicLink ?? false
         var isDir = v.isDirectory ?? false
         if isSymlink {

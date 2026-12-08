@@ -8,6 +8,13 @@ final class IconCache: @unchecked Sendable {
     private let icons = NSCache<NSString, NSImage>()
     private let menuIcons = NSCache<NSString, NSImage>()
 
+    /// Finder's "custom icon" flag (set when you paste an icon onto a file).
+    private static func hasCustomIcon(_ url: URL) -> Bool {
+        var info = [UInt8](repeating: 0, count: 32)
+        let n = getxattr(url.path, "com.apple.FinderInfo", &info, 32, 0, 0)
+        return n >= 10 && (info[8] & 0x04) != 0
+    }
+
     /// Archives LemonFile opens itself (RAR, 7z). macOS shows the icon of
     /// whichever app claims them (often VLC), so use the generic archive icon.
     static func usesArchiveIcon(_ url: URL) -> Bool {
@@ -24,6 +31,17 @@ final class IconCache: @unchecked Sendable {
         }
         let key = url.path as NSString
         if let img = icons.object(forKey: key) { return img }
+        // Ordinary files share one icon per type (much cheaper than asking
+        // for each file). Folders, apps and custom icons are looked up per file.
+        if let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentTypeKey, .hasHiddenExtensionKey]),
+           v.isRegularFile == true, let type = v.contentType,
+           !FileManager.default.fileExists(atPath: url.path + "/..namedfork/rsrc") || !Self.hasCustomIcon(url) {
+            let typeKey = "type:\(type.identifier)" as NSString
+            if let img = icons.object(forKey: typeKey) { return img }
+            let img = NSWorkspace.shared.icon(for: type)
+            icons.setObject(img, forKey: typeKey)
+            return img
+        }
         let img = NSWorkspace.shared.icon(forFile: url.path)
         icons.setObject(img, forKey: key)
         return img
