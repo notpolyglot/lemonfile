@@ -29,9 +29,19 @@
 |---|---|
 | **List** | Windows 10 "Details" table with Name, Date modified, Type and Size columns, with **striped rows**. Click a header to sort; folders always come first. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. |
 | **Grid** | Icons with live **Quick Look thumbnails** for images, PDFs, videos, fonts and more. Change the size with ⌘= / ⌘- or the status bar slider (32–256 pt). ⌘-click to toggle, ⇧-click for a range. |
-| **Gallery** | A large preview of the selected file, with the caption and filmstrip floating on Liquid Glass below it. ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. |
+| **Gallery** | A large preview of the selected file, with the caption and filmstrip floating on Liquid Glass below it. ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. **Text files open in a built-in mini editor** (see below). |
 
 The view mode, hidden files setting and icon size are saved between launches.
+
+## Mini text editor (gallery)
+
+In gallery view, text files (plain text, Markdown, code, JSON/YAML/config and similar, up to 2 MB) appear in an **editable page** instead of a static preview. Click in and type:
+
+- **Autosave:** changes save about a second after you stop typing, and ⌘S saves immediately. A small badge shows *Edited*, *Saved* or *Read-only*.
+- **Editing:** plain text in a monospaced font, with undo/redo and ⌘F find. Smart quotes, dashes and autocorrect are off, so code and Markdown stay exactly as typed.
+- **Esc** leaves the editor, so ← / → move through files again. While you're typing, arrows and Return stay in the editor.
+- **Keeps the file intact:** saves in place, so tags, creation date and file identity are kept, in the file's original text encoding. If an edit adds characters that encoding can't store (for example an emoji in a Latin-1 file), the file is saved as UTF-8 instead and the badge says *Saved as UTF-8*.
+- **Read-only** files (ones you don't have permission to change) can be read but not edited. Binary files, or anything that isn't really text, fall back to the normal preview.
 
 ## Renaming
 

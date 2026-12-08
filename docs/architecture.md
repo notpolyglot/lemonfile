@@ -33,6 +33,7 @@ Sources/LemonFile/
     FileListView.swift        Table (details view)
     FileGridView.swift        Thumbnail grid
     GalleryView.swift         Large preview + filmstrip
+    TextEditorView.swift      Gallery mini text editor (TextFileEditor model + NSTextView wrapper)
     FileContextMenu.swift     Shared right-click menu + OpenWithMenu
     StatusBar.swift           Item counts, free space, zoom slider
     Commands.swift            Menu bar commands and keyboard shortcuts
@@ -112,3 +113,13 @@ An earlier version put the header controls in a SwiftUI `.toolbar`. NSToolbar la
 - **`listxattr`/`getxattr`**: extended attribute names and sizes.
 
 Image dimensions come from Spotlight, falling back to ImageIO when the file isn't indexed yet. Folder totals come from an `AsyncStream` fed by a detached `FileManager.enumerator` walk, which reports every 400 items. Closing the window ends the stream, and that cancels the walk.
+
+### Gallery text editor
+`GalleryView` shows `TextEditorStage` instead of a Quick Look preview when `TextFileEditor.canEdit` matches. That means the content type conforms to text, source code, JSON, XML or property list, or the extension is in a list of common text formats, and the file is at most 2 MB.
+
+- **Loading:** `TextFileEditor` loads off the main thread. It rejects data containing NUL bytes (binary) and decodes as UTF-8, then UTF-16 when there's a byte-order mark, then the encoding `NSString` detects.
+- **Saving:** edits autosave after an 800 ms debounce, and also on ⌘S, Esc and when the view disappears. Writes use `Data.write(options: [])`, which writes in place rather than through a temp file and rename, so extended attributes such as Finder tags and the file's identity survive.
+- **Text view:** `EditorTextView` wraps an `NSTextView` subclass (`SavingTextView`) that handles ⌘S itself. The app has no Save menu.
+- **Keys:** the gallery's ← / → / Return handlers return `.ignored` while an `NSText` is first responder, so typing isn't hijacked.
+
+A probe verified this end to end: UTF-8 edits saved with the same inode and the Finder tag kept; Latin-1 loaded correctly and was converted to UTF-8 when an emoji was added; binary files fell back to the preview; read-only files weren't editable.

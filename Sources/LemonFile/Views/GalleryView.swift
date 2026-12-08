@@ -27,9 +27,17 @@ struct GalleryView: View {
             .focusEffectDisabled()
             .focused($focused)
             .onAppear { focused = true }
-            .onKeyPress(.leftArrow) { step(-1); return .handled }
-            .onKeyPress(.rightArrow) { step(1); return .handled }
+            // While typing in the text editor, keys belong to the editor.
+            .onKeyPress(.leftArrow) {
+                if Self.isEditingText { return .ignored }
+                step(-1); return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                if Self.isEditingText { return .ignored }
+                step(1); return .handled
+            }
             .onKeyPress(.return) {
+                if Self.isEditingText { return .ignored }
                 if let current { model.open(current) }
                 return .handled
             }
@@ -38,12 +46,21 @@ struct GalleryView: View {
     private var stage: some View {
         ZStack {
             if let current {
-                ThumbnailView(url: current.url, size: 1600, framed: current.isImage)
-                    .padding(.horizontal, 28)
-                    .padding(.top, 20)
-                    .padding(.bottom, 8)
-                    .onTapGesture(count: 2) { model.open(current) }
-                    .contextMenu { FileContextMenu(model: model, items: [current]) }
+                if TextFileEditor.canEdit(current) {
+                    // Text files get the built-in mini editor (autosaves).
+                    TextEditorStage(url: current.url)
+                        .id(current.url)
+                        .padding(.horizontal, 28)
+                        .padding(.top, 20)
+                        .padding(.bottom, 8)
+                } else {
+                    ThumbnailView(url: current.url, size: 1600, framed: current.isImage)
+                        .padding(.horizontal, 28)
+                        .padding(.top, 20)
+                        .padding(.bottom, 8)
+                        .onTapGesture(count: 2) { model.open(current) }
+                        .contextMenu { FileContextMenu(model: model, items: [current]) }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -112,6 +129,10 @@ struct GalleryView: View {
                 prefetchNeighbours()
             }
         }
+    }
+
+    private static var isEditingText: Bool {
+        NSApp.keyWindow?.firstResponder is NSText
     }
 
     private func step(_ delta: Int) {
