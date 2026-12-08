@@ -6,7 +6,8 @@
 Package.swift                 SwiftPM manifest (macOS 26, Swift 5 mode)
 Resources/Info.plist          Bundle metadata + privacy usage strings
 scripts/
-  build-app.sh                Builds and signs build/LemonFile.app
+  build-app.sh                Builds and signs build/LemonFile.app (--dmg for the installer)
+  bump-version.sh             Bumps the version in Info.plist (patch/minor/major)
   make-icon.swift             Draws the app icon (lemon folder on Mediterranean blue)
   screenshots.sh              Regenerates the README screenshots (window-only captures)
   make-demo-images.swift      Sample "photos" for the screenshot demo folder

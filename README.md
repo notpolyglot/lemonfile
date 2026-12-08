@@ -40,7 +40,7 @@ Or `scripts/build-app.sh --dmg` to make an installer disk image, `scripts/build-
 
 ## Docs
 
-Everything is documented in [`docs/`](docs/README.md): [features & shortcuts](docs/features.md), [building](docs/building.md), [architecture](docs/architecture.md), [how terminals and editors are found](docs/external-apps.md), and [known limitations](docs/roadmap.md).
+Everything is documented in [`docs/`](docs/README.md): [features & shortcuts](docs/features.md), [building](docs/building.md), [releasing](docs/releasing.md), [architecture](docs/architecture.md), [how terminals and editors are found](docs/external-apps.md), and [known limitations](docs/roadmap.md).
 
 ---
 

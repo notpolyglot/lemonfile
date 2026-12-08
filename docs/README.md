@@ -5,6 +5,7 @@ LemonFile is part of the 🍋 Lemon Mac App Collection. See the [main README](..
 | Doc | What's in it |
 |---|---|
 | [features.md](features.md) | What the app does, view modes, context menus, every keyboard shortcut |
+| [releasing.md](releasing.md) | Shipping a new version: bump the version, push, and GitHub publishes the DMG |
 | [building.md](building.md) | Building, running, installing, the `.app` bundle and permissions |
 | [architecture.md](architecture.md) | Source layout, the data flow, and what each type is for |
 | [external-apps.md](external-apps.md) | How terminals and editors are found and launched, and how to add one |

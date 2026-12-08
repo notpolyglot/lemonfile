@@ -55,7 +55,7 @@ This needs Screen Recording permission for your terminal (System Settings → Pr
 
 - **Every push to `main`** builds the app, which checks that it compiles and that the binary has no personal paths.
 - **Releases are automatic.** If the version in `Resources/Info.plist` (`CFBundleShortVersionString`) has no release yet, the workflow publishes one, tagged `v<version>`, with `LemonFile.dmg` attached and generated release notes.
-- **To ship a new version**, bump `CFBundleShortVersionString` (and `CFBundleVersion`), commit and push. Pushes that don't change the version publish nothing.
+- **To ship a new version**, run `scripts/bump-version.sh patch|minor|major`, then commit and push. Pushes that don't change the version publish nothing. See **[releasing.md](releasing.md)** for versioning tips.
 - **Manual runs** (Actions → Build → Run workflow) build a test DMG and keep it as a workflow artifact. Nothing is published.
 
 **No personal metadata:** CI builds run on a clean GitHub machine, so no local paths, usernames or hostnames can end up in them. On top of that, the build script strips and cleans the binary (see above), and the workflow **fails** if the binary contains any `/Users/` path. A local release build was checked too: zero personal paths, and an ad-hoc signature with no identity.
