@@ -166,3 +166,12 @@ All of this was exercised by a probe in the real app:
 - RAR4 and RAR5 extraction with the built-in `bsdtar`
 - tags, folder size, type-to-select, the quick-open search, and git badges (M, U, •)
 - Quick Look opened by a queued Space key
+
+### Loading speed (no flicker)
+Opening a folder should feel instant, and showing "Folder Is Empty" while a folder is still loading counts as a bug. Measured costs and what fixed them:
+
+- **No empty flash:** `navigate(to:)` doesn't clear `items`. The previous listing stays on screen until the new folder's items arrive (a few ms), and `isLoaded` is false in the meantime, so the empty state can't show. A spinner (`isSlowLoading`) appears only if loading takes more than 250 ms, for example on network drives.
+- **Prefetched values:** `contentsOfDirectory(includingPropertiesForKeys:)` caches the requested values on the URLs it returns. `FileItem.init` reads from those URLs, then normalises. Normalising first threw the cache away and re-read every key from disk: 45 ms vs 0.2 ms for the home folder, and 21.6 vs 3.9 ms for 305 items. The display name comes from `.localizedNameKey` instead of a separate lookup.
+- **Free space off the main thread:** `volumeAvailableCapacityForImportantUsage` includes purgeable space and can take tens of milliseconds, so `updateFreeSpace(for:)` runs it in a detached task after the files are already showing.
+- **Cached display list:** `displayItems` is stored and recomputed only when `items`, `searchText` or `sortOrder` change, not on every SwiftUI redraw.
+- **Icons per type:** ordinary files share one `NSWorkspace.icon(for: UTType)` per content type. Folders, apps and files with a custom icon (the Finder-info flag) are still looked up per file.
