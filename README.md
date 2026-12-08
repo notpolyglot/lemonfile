@@ -48,8 +48,8 @@ Everything is documented in [`docs/`](docs/README.md): [features & shortcuts](do
 
 LemonFile is part of a little collection of minimal, slightly goofy macOS apps.
 
-| App | What it is | |
-|---|---|---|
-| **🍋 LemonFile** | A minimal file explorer for macOS | **you are here** |
-| [🍋 LemonSmartNotes](https://github.com/notpolyglot/lemonsmartnotes) | Menu-bar notes with next-morning reminders | |
-| [🍋 LemonShift](https://github.com/notpolyglot/lemonshift) | Blue light filter | |
+| App | What it is |
+|---|---|
+| **🍋 LemonFile** | A minimal file explorer for macOS |
+| [🍋 LemonSmartNotes](https://github.com/notpolyglot/lemonsmartnotes) | Menu-bar notes with next-morning reminders |
+| [🍋 LemonShift](https://github.com/notpolyglot/lemonshift) | Blue light filter |
