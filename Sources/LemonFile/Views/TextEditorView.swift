@@ -220,7 +220,7 @@ struct TextEditorStage: View {
                                 .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    saveBar.padding(10)
+                    SaveControls(editor: editor).padding(10)
                 }
             }
         }
@@ -233,7 +233,16 @@ struct TextEditorStage: View {
         }
     }
 
-    @ViewBuilder private var saveBar: some View {
+}
+
+/// Unsaved-changes badge plus Revert / Save buttons (or Saved / Read-only),
+/// shared by the gallery editor and the editor pane.
+struct SaveControls: View {
+    @ObservedObject var editor: TextFileEditor
+    /// Draw badges on glass (for overlays on top of content).
+    var glass = true
+
+    var body: some View {
         HStack(spacing: 8) {
             if editor.isReadOnly {
                 badge("Read-only", "lock.fill", .secondary)
@@ -257,14 +266,16 @@ struct TextEditorStage: View {
         .animation(.easeOut(duration: 0.15), value: editor.isDirty)
     }
 
-    private func badge(_ text: String, _ symbol: String, _ color: Color) -> some View {
-        Label(text, systemImage: symbol)
+    @ViewBuilder private func badge(_ text: String, _ symbol: String, _ color: Color) -> some View {
+        let label = Label(text, systemImage: symbol)
             .font(.caption)
             .foregroundStyle(color)
             .lineLimit(1)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .glassEffect(.regular, in: .capsule)
+        if glass {
+            label.padding(.horizontal, 9).padding(.vertical, 4).glassEffect(.regular, in: .capsule)
+        } else {
+            label
+        }
     }
 }
 

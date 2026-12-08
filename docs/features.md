@@ -10,7 +10,7 @@
 │  Desktop     │ 📁 docs          …               Folder               │
 │  …           │ 📄 Package.swift …               Swift    1 KB        │
 │ Bookmarks    │                                                       │
-│ Devices      │  ( 7 items, 1 selected (1 KB)      412 GB free ─○─ )  │  status bar
+│ Devices      │ 7 items, 1 selected (1 KB)          412 GB free  ─○─  │  status bar
 └──────────────┴───────────────────────────────────────────────────────┘
 ```
 
@@ -20,7 +20,7 @@
   - *Places*: Home, Desktop, Documents, Downloads, Pictures, Music, Movies, Applications.
   - *Bookmarks*: drag folders in, or right-click a folder and choose *Add to Sidebar*. Right-click a bookmark to remove it.
   - *Devices*: mounted volumes, with an eject button on removable drives.
-- **Status bar:** a floating Liquid Glass capsule at the bottom that content scrolls under. Shows item count, selection count and size, free space, and an icon-size slider in grid mode.
+- **Status bar:** a plain strip along the bottom of the file view. Shows item count, selection count and size, free space, and an icon-size slider in grid mode.
 - **Search** (🔍 or ⌘F) works like GNOME Files: the path bar turns into a search field that filters the current folder as you type. Esc closes it and clears the filter, and so does navigating to another folder.
 
 ## View modes (⌘1 / ⌘2 / ⌘3)
@@ -29,9 +29,18 @@
 |---|---|
 | **List** | Windows 10 "Details" table with Name, Date modified, Type and Size columns, with **striped rows**. Click a header to sort; folders always come first. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. |
 | **Grid** | Icons with live **Quick Look thumbnails** for images, PDFs, videos, fonts and more. Change the size with ⌘= / ⌘- or the status bar slider (32–256 pt). ⌘-click to toggle, ⇧-click for a range. |
-| **Gallery** | A large preview of the selected file, with the caption and filmstrip floating on Liquid Glass below it. ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. **Text files open in a built-in mini editor** (see below). |
+| **Gallery** | A large preview of the selected file, with a Finder-style filmstrip underneath (a plain row of thumbnails; the selected one has a soft grey frame). The file name only appears while renaming (F2). ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. **Text files open in a built-in mini editor** (see below). |
 
 The view mode, hidden files setting and icon size are saved between launches.
+
+## Editor pane (list and grid views)
+
+**Right-click a text file → Edit**, or press **⌘E**, to open it in a built-in editor pane next to your files. It's the same editor as the gallery's (explicit Save/⌘S, Revert, syntax highlighting, prompts for unsaved changes).
+
+- **Bottom or right:** opens at the **bottom** by default. Switch with the position button in the pane's header, or in Settings → General → *Open text editor at*. The choice is remembered. Drag the divider to resize.
+- **Fills the area when there's no room:** if the file area is under about 700pt wide (right) or 480pt tall (bottom), the editor takes the whole file area. The **⤢** button does that on demand, and pressing it again shows the files.
+- **Keep browsing:** the file stays open while you select other files or change folders.
+- **Close** with **✕** or **⌘E**. You're asked about unsaved changes.
 
 ## Mini text editor (gallery)
 
@@ -92,7 +101,8 @@ Sidebar items also have *Open in ‹terminal›*, *Open in ‹editor›* and *Co
 | New window | ⌘N |
 | New folder / New file | ⇧⌘N / ⌥⌘N |
 | Rename (in place) | F2 |
-| Save (gallery text editor) | ⌘S |
+| Edit text file in the editor pane / close it | ⌘E |
+| Save (text editor) | ⌘S |
 | Duplicate | ⌘D |
 | Move to Trash | ⌘⌫ (does nothing while you're typing in a text field) |
 | Cut / Copy / Paste files | ⌘X / ⌘C / ⌘V |
@@ -110,8 +120,7 @@ Sidebar items also have *Open in ‹terminal›*, *Open in ‹editor›* and *Co
 
 The app targets macOS 26. The sidebar column gets Liquid Glass from the system, and the custom parts use it explicitly:
 - Header bar: each group (sidebar toggle · back/forward · path bar or search · actions) is a `.glassEffect` capsule inside a `GlassEffectContainer`, in a top `safeAreaInset`, so files scroll beneath it.
-- Status bar: a `.glassEffect(.regular, in: .capsule)` in a bottom `safeAreaInset`.
-- Gallery: the caption capsule and filmstrip sit in a `GlassEffectContainer`.
+- The status bar and the gallery filmstrip are deliberately plain, Finder-style, with no glass cards.
 
 ## Permissions (first launch)
 
@@ -126,7 +135,7 @@ The same panel is in **Settings → Permissions**.
 
 ## Settings (⌘,)
 
-**General:** choose the **default terminal** and **default editor** used by ⌥⌘T, ⌥⌘E, the ⋯ menu and the sidebar menu. *Automatic* picks the first one found, in the priority order listed in [external-apps.md](external-apps.md).
+**General:** choose the **default terminal** and **default editor**, and where the editor pane opens (bottom or right) used by ⌥⌘T, ⌥⌘E, the ⋯ menu and the sidebar menu. *Automatic* picks the first one found, in the priority order listed in [external-apps.md](external-apps.md).
 
 ## Live updates
 

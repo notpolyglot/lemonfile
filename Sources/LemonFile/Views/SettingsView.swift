@@ -19,6 +19,7 @@ private struct AppsSettings: View {
     @ObservedObject private var catalog = AppCatalog.shared
     @AppStorage("defaultTerminal") private var terminal = ""
     @AppStorage("defaultEditor") private var editor = ""
+    @AppStorage(EditorPosition.storageKey) private var editorPosition = EditorPosition.bottom.rawValue
 
     var body: some View {
         Form {
@@ -33,6 +34,15 @@ private struct AppsSettings: View {
                 }
             } footer: {
                 Text("Found \(catalog.terminals.count) terminal(s) and \(catalog.editors.count) editor(s). “Automatic” uses the first one found.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Picker("Open text editor at", selection: $editorPosition) {
+                    ForEach(EditorPosition.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+            } footer: {
+                Text("Right-click a text file → Edit (⌘E) opens it in a pane next to your files. It fills the file area when the window is too small to split.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

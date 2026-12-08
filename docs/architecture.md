@@ -26,6 +26,7 @@ Sources/LemonFile/
     Thumbnails.swift          IconCache, ThumbnailLoader (Quick Look), ThumbnailView, FileIcon
   Views/
     ContentView.swift         Window layout, error alert, FileArea (picks the view mode)
+    EditorPane.swift          EditableFileArea (files + editor split) and the EditorPane
     HeaderBar.swift           Custom GNOME-style header bar (replaces the titlebar) + HeaderButton
     WindowChrome.swift        One-time AppKit window setup: 52pt transparent titlebar
     PathBar.swift             Breadcrumb path bar with an editable location field
@@ -33,10 +34,10 @@ Sources/LemonFile/
     SidebarView.swift         Places / Bookmarks / Devices (custom Finder-style rows)
     FileListView.swift        Table (details view)
     FileGridView.swift        Thumbnail grid
-    GalleryView.swift         Large preview + filmstrip
+    GalleryView.swift         Large preview + Finder-style filmstrip
     TextEditorView.swift      Gallery mini text editor (TextFileEditor model + NSTextView wrapper)
     FileContextMenu.swift     Shared right-click menu + OpenWithMenu
-    StatusBar.swift           Item counts, free space, zoom slider
+    StatusBar.swift           Plain bottom bar: item counts, free space, zoom slider
     Commands.swift            Menu bar commands and keyboard shortcuts
     SettingsView.swift        Default terminal and editor pickers
     PermissionsView.swift     Permissions panel (first-launch sheet + Settings tab)
@@ -63,7 +64,7 @@ Sources/LemonFile/
 
 - **`BrowserModel`** (`@MainActor ObservableObject`) is the only source of truth for a window. Views get it as `@ObservedObject` and never keep their own copy of the listing.
 - **Each window has its own model.** `WindowGroup(for: URL.self)` lets *Open in New Window* call `openWindow(value: url)`. ⌘N opens Home.
-- **Menu commands** reach the frontmost window's model through `.focusedSceneObject(model)` in the view and `@FocusedObject var model` in `FileCommands`.
+- **Menu commands** reach the frontmost window's model through `.focusedSceneObject(model)` in the view and `@FocusedObject` in `FileCommands`. SwiftUI reports no focused object while an AppKit view such as the editor's `NSTextView` has focus, so `FileCommands.model` falls back to `BrowserModel.forKeyWindow()`. That's a weak registry of models, each told its window by `WindowChrome`. Without the fallback, ⌘E and other shortcuts silently did nothing while typing in the editor.
 - **Shared singletons** hold data that isn't tied to a window: `AppCatalog.shared`, `Bookmarks.shared`, `VolumeMonitor.shared`, `IconCache.shared` and `ThumbnailLoader.shared`.
 
 ## Key decisions
@@ -124,3 +125,12 @@ Image dimensions come from Spotlight, falling back to ImageIO when the file isn'
 - **⌘S:** a normal *File → Save* menu item. It sits in the `.newItem` group because SwiftUI drops the standard `.saveItem` slot in non-document apps. It saves `TextFileEditor.saveTarget()`, the editor with unsaved edits in the key window, which is recorded when you type. SwiftUI focused values aren't used here because they didn't reliably reach the menu from an AppKit text view. A UI probe verified it: type in the gallery editor, the file on disk is unchanged, a synthetic ⌘S through the main menu writes it.
 - **Highlighting:** `SyntaxHighlighter` (`Model/SyntaxHighlighter.swift`) maps the file extension to a list of token rules, joins them into one regex alternation and scans left to right, so the earliest token wins. A `//` inside a string stays a string. It sets attributes only (no undo entries) and re-runs 120 ms after typing pauses. Colours are dynamic `NSColor`s with light and dark variants.
 - **Keys:** the gallery's ← / → / Return handlers return `.ignored` while an `NSText` is first responder, so typing isn't hijacked. Esc in the editor resigns first responder.
+
+### Editor pane
+`EditableFileArea` wraps the file view. When `model.editingURL` is set (Edit / ⌘E), it shows an `EditorPane`. The pane appears in a `VSplitView` (bottom) or `HSplitView` (right), depending on the `editorPosition` user default, or on its own when it's maximised or when the area is below 700pt wide (right) or 480pt tall (bottom). It measures the area with `onGeometryChange`. The pane reuses `TextFileEditor`, `EditorTextView` and the shared `SaveControls`. It's keyed with `.id(url)`, so opening another file creates a fresh editor, and the old one's `onDisappear` asks about unsaved edits. The status bar sits under the file view only, so it never covers the editor.
+
+A UI probe verified it in a real window:
+- With the editor at the bottom, the files sit above it.
+- With the editor on the right in a window too narrow to split, the editor fills the file area.
+- ⌘S saved to disk.
+- ⌘E closed the pane while the text view had focus (after the key-window fallback).

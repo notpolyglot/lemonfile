@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Large preview of the selected file, with a filmstrip and caption floating
-/// on Liquid Glass above it. ← / → move through the folder.
+/// Large preview of the selected file with a Finder-style filmstrip
+/// underneath (plain row of thumbnails, no card). ← / → move through the folder.
 struct GalleryView: View {
     @ObservedObject var model: BrowserModel
     let items: [FileItem]
@@ -14,14 +14,11 @@ struct GalleryView: View {
     var body: some View {
         stage
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                GlassEffectContainer(spacing: 10) {
-                    VStack(spacing: 10) {
-                        if let current { caption(current) }
-                        filmstrip
-                    }
+                VStack(spacing: 6) {
+                    // The name only appears while renaming (F2) in gallery view.
+                    if let current, model.isRenaming(current) { caption(current) }
+                    filmstrip
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
             }
             .focusable()
             .focusEffectDisabled()
@@ -92,19 +89,21 @@ struct GalleryView: View {
     private var filmstrip: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 6) {
+                LazyHStack(spacing: 10) {
                     ForEach(items) { item in
                         let isCurrent = item.id == current?.id
-                        ThumbnailView(url: item.url, size: 72, framed: item.isImage)
-                            .frame(width: 56, height: 56)
-                            .padding(5)
+                        // Finder-style: plain thumbnails, the selected one in a
+                        // soft rounded grey frame.
+                        ThumbnailView(url: item.url, size: 160, framed: item.isImage)
+                            .frame(width: 92, height: 92)
+                            .padding(4)
                             .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(isCurrent ? Color.accentColor.opacity(0.25) : .clear)
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(isCurrent ? Color.primary.opacity(0.10) : .clear)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(isCurrent ? Color.accentColor : .clear, lineWidth: 2)
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(isCurrent ? Color.primary.opacity(0.35) : .clear, lineWidth: 2)
                             )
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) { model.open(item) }
@@ -119,10 +118,9 @@ struct GalleryView: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 7)
+                .padding(.vertical, 8)
             }
-            .frame(height: 80)
-            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .frame(height: 116)
             .onChange(of: current?.id) { _, id in
                 guard let id else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }

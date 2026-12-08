@@ -36,6 +36,8 @@ final class BrowserModel: ObservableObject {
     @Published var isEditingLocation = false
     /// GNOME-style search: the path bar is replaced by a search field.
     @Published var isSearching = false
+    /// File open in the editor pane (right-click → Edit / ⌘E), if any.
+    @Published var editingURL: URL?
     @Published var renameTarget: FileItem?
     @Published var renameText = ""
     @Published var alertMessage: String?
@@ -46,6 +48,19 @@ final class BrowserModel: ObservableObject {
     @Published var viewMode: ViewMode { didSet { if !DemoMode.isOn { defaults.set(viewMode.rawValue, forKey: "viewMode") } } }
     @Published var showHidden: Bool { didSet { defaults.set(showHidden, forKey: "showHidden"); reload() } }
     @Published var iconSize: Double { didSet { if !DemoMode.isOn { defaults.set(iconSize, forKey: "iconSize") } } }
+
+    /// The window showing this browser (set by ContentView).
+    weak var window: NSWindow?
+    /// Every live browser, so menu commands can find the one in the key window.
+    static let all = NSHashTable<BrowserModel>.weakObjects()
+
+    /// The browser in the key window. Menu commands fall back to this when
+    /// SwiftUI's focused object is missing, which happens while an AppKit text
+    /// view (the editor) has focus.
+    static func forKeyWindow() -> BrowserModel? {
+        guard let key = NSApp.keyWindow else { return nil }
+        return all.allObjects.first { $0.window === key }
+    }
 
     private let watcher = DirectoryWatcher()
     private var loadTask: Task<Void, Never>?
@@ -58,6 +73,7 @@ final class BrowserModel: ObservableObject {
         showHidden = defaults.bool(forKey: "showHidden")
         let size = defaults.double(forKey: "iconSize")
         iconSize = size == 0 ? 72 : size
+        Self.all.add(self)
         load()
     }
 
@@ -148,6 +164,24 @@ final class BrowserModel: ObservableObject {
             selection = [url.normalized]
         }
         isEditingLocation = false
+    }
+
+    // MARK: Editor pane
+
+    func edit(_ item: FileItem) {
+        guard TextFileEditor.canEdit(item) else { NSSound.beep(); return }
+        editingURL = item.url
+    }
+
+    func closeEditor() { editingURL = nil }
+
+    /// ⌘E: edit the selected text file, or close the editor if it's already open on it.
+    func toggleEditSelection() {
+        guard selection.count == 1, let item = selectedItems.first else {
+            if editingURL != nil { closeEditor() } else { NSSound.beep() }
+            return
+        }
+        if editingURL == item.url { closeEditor() } else { edit(item) }
     }
 
     func beginSearch() {

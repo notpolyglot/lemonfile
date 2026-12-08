@@ -22,6 +22,9 @@ struct FileContextMenu: View {
         if items.count == 1, items[0].isFolder {
             Button("Open in New Window") { openWindow(id: WindowID.browser, value: items[0].url) }
         }
+        if items.count == 1, TextFileEditor.canEdit(items[0]), model.viewMode != .gallery {
+            Button("Edit") { model.edit(items[0]) }
+        }
         // Bundles (.app, .bundle, .photoslibrary…) open like files; this browses inside.
         if items.count == 1, items[0].isPackage {
             Button("Show Package Contents") { model.navigate(to: items[0].url) }

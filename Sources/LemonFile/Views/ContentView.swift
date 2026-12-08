@@ -22,7 +22,7 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 320)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
-            FileArea(model: model)
+            EditableFileArea(model: model)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     HeaderBar(
                         model: model,
@@ -36,17 +36,13 @@ struct ContentView: View {
                 // Let the header (and the content scrolling under it) reach the
                 // top of the window, into the transparent titlebar.
                 .ignoresSafeArea(.container, edges: .top)
-                // Floating Liquid Glass status bar; content scrolls underneath it.
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    StatusBar(model: model)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 10)
-                }
+                // (The floating status bar is attached to the file view inside
+                // EditableFileArea, so it never covers the editor pane.)
         }
         .toolbar(removing: .title)
         .navigationTitle(model.title)
         .focusedSceneObject(model)
-        .background(WindowChrome())
+        .background(WindowChrome { [weak model] in model?.window = $0 })
         .task { if DemoMode.isOn { await DemoMode.run(model) } }
         .onAppear {
             if !Self.didOfferPermissions, PermissionsManager.shared.shouldShowOnboarding {

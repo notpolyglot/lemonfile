@@ -36,7 +36,9 @@ struct StatusBar: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
-        .frame(height: 28)
-        .glassEffect(.regular, in: .capsule)
+        .frame(height: 26)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 }

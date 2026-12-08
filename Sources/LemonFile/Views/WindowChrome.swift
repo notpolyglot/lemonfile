@@ -13,12 +13,22 @@ import SwiftUI
 /// This only configures the window once. It doesn't touch the toolbar
 /// afterwards; SwiftUI has no toolbar items of its own here.
 struct WindowChrome: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { ConfigView() }
+    /// Told which window this is (lets menu commands find the window's browser).
+    var onWindow: (NSWindow) -> Void = { _ in }
+
+    func makeNSView(context: Context) -> NSView {
+        let v = ConfigView()
+        v.onWindow = onWindow
+        return v
+    }
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class ConfigView: NSView {
+        var onWindow: (NSWindow) -> Void = { _ in }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            if let window { onWindow(window) }
             guard let window, window.toolbar == nil else { return }
             let toolbar = NSToolbar(identifier: "LemonFile.header")
             toolbar.displayMode = .iconOnly

@@ -3,7 +3,10 @@ import SwiftUI
 
 /// Menu bar commands. They act on the focused window's BrowserModel.
 struct FileCommands: Commands {
-    @FocusedObject private var model: BrowserModel?
+    @FocusedObject private var focusedModel: BrowserModel?
+    /// SwiftUI's focused browser, or the one in the key window when focus is in
+    /// an AppKit view (e.g. typing in the editor) and SwiftUI reports none.
+    private var model: BrowserModel? { focusedModel ?? BrowserModel.forKeyWindow() }
     @Environment(\.openWindow) private var openWindow
 
     /// F2 renames, like Windows.
@@ -26,6 +29,8 @@ struct FileCommands: Commands {
             Divider()
             Button("Open") { model.map { $0.open($0.selectedItems) } }
                 .keyboardShortcut(.downArrow, modifiers: .command)
+            Button("Edit") { model?.toggleEditSelection() }
+                .keyboardShortcut("e", modifiers: .command)
             Button("Open in Terminal") { model?.openInDefaultTerminal() }
                 .keyboardShortcut("t", modifiers: [.command, .option])
             Button("Open in Editor") { model?.openInDefaultEditor() }
