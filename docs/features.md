@@ -15,7 +15,7 @@
 ```
 
 - **Header bar:** a custom bar that replaces the macOS titlebar. Left to right: sidebar toggle, back/forward, the **path bar**, then search, the list/grid/gallery buttons and the ⋯ menu, all on Liquid Glass capsules. Drag empty parts of the bar to move the window, or double-click to zoom it. The traffic lights line up with it. **It never overflows:** below 520pt the view buttons move into the ⋯ menu, and the path bar shows fewer folders. Back/forward are always there.
-- **Path bar:** click a segment to jump to that folder. Paths under Home start with a ⌂ Home crumb, and volumes start with a drive crumb. Leading folders collapse into `…` to fit the space, down to just the current folder. **Double-click it or press ⌘L** to type a path; `~`, absolute and relative paths all work. Typing a file's path opens its folder and selects the file. You can drop files on a crumb to move them there.
+- **Path bar:** click a segment to jump to that folder. Paths under Home start with a ⌂ Home crumb, and volumes start with a drive crumb. Leading folders collapse into `…` to fit the space, down to just the current folder. **Click the empty part of it (like Windows) or press ⌘L** to type a path; `~`, absolute and relative paths all work. Typing a file's path opens its folder and selects the file. You can drop files on a crumb to move them there.
 - **Sidebar** (custom rows in the macOS 26 Finder style: the selected row is a soft grey pill with an accent-coloured icon and label; other rows get a faint highlight on hover):
   - **Recents** (on its own at the top): files you've opened in the last 30 days, newest first, from Spotlight.
   - *Favourites*: Home, Desktop, Documents, Downloads, Pictures, Music, Movies, Applications.

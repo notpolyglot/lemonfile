@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Clickable breadcrumb of the current location.
-/// Double-click or ⌘L to type a path instead.
+/// Click the empty part of the bar (or ⌘L) to type a path instead.
 struct PathBar: View {
     @ObservedObject var model: BrowserModel
     @State private var text = ""
@@ -78,8 +78,10 @@ struct PathBar: View {
                 .padding(.horizontal, 4)
                 .frame(height: 26)
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { model.isEditingLocation = true }
-                .help("Double-click or press ⌘L to type a location")
+                // Like Windows: click the empty part of the bar to type a path.
+                // (Clicking a folder name still goes to that folder.)
+                .onTapGesture { model.isEditingLocation = true }
+                .help("Click to type a location (⌘L)")
             }
         }
         .frame(minWidth: 60, maxWidth: .infinity)
