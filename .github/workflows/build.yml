@@ -1,0 +1,51 @@
+# Builds LemonFile.app on GitHub's macOS runners.
+#
+# - Push a tag like v0.1.0  → builds and publishes a GitHub Release with LemonFile.dmg
+# - Run manually (Actions → Build → Run workflow) → builds and keeps the dmg as a
+#   workflow artifact only (nothing is published)
+#
+# Builds contain no personal metadata: they're made on a clean runner, the binary
+# is stripped, extended attributes are removed, the signature is ad hoc (no
+# identity/team), and the dmg is staged without resource forks, xattrs or quarantine.
+name: Build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          swift --version
+
+      - name: Build LemonFile.app
+        run: scripts/build-app.sh --dmg
+
+      - name: Check for leaked paths
+        run: |
+          if strings -a build/LemonFile.app/Contents/MacOS/LemonFile | grep -E '/Users/' ; then
+            echo "::error::Binary contains absolute user paths"; exit 1
+          fi
+
+      - name: Upload artifact (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LemonFile
+          path: build/LemonFile.dmg
+
+      - name: Publish release (tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/LemonFile.dmg --title "LemonFile $GITHUB_REF_NAME" --generate-notes

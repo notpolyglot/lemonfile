@@ -4,7 +4,7 @@
 
 # 🍋 Lemon Mac App Collection
 
-A little collection of minimal, slightly goofy macOS apps, named after **Menton**, the lemon town on the French Riviera.
+A little collection of minimal, slightly goofy macOS apps.
 
 | App | What it is | |
 |---|---|---|
@@ -21,7 +21,9 @@ A little collection of minimal, slightly goofy macOS apps, named after **Menton*
 
 A minimal SwiftUI file explorer for macOS 26. It has a **GNOME Files–style header bar**, a **Windows 10–style details list**, image thumbnails and a gallery view, and it's covered in Liquid Glass. Right-click any folder to **open it in your terminal or code editor**.
 
-> Screenshots coming soon. To make your own, run `scripts/screenshots.sh` (see [building](docs/building.md#screenshots)).
+<p align="center">
+  <img src="docs/screenshots/lemonfile.png" alt="LemonFile list view" width="860">
+</p>
 
 ### Features
 
@@ -33,7 +35,11 @@ A minimal SwiftUI file explorer for macOS 26. It has a **GNOME Files–style hea
 
 ### Install
 
-Requires **macOS 26 (Tahoe)** and Swift 6.2+. Command Line Tools are enough; Xcode is not needed.
+Requires **macOS 26 (Tahoe)**.
+
+**Download:** grab `LemonFile.dmg` from [Releases](https://github.com/notpolyglot/lemonfile/releases), open it, and drag **LemonFile** onto **Applications**. The app isn't notarized (it's a free side project), so the first time you open it macOS will block it. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+**Build it yourself** (Swift 6.2+; Command Line Tools are enough, no Xcode needed):
 
 ```bash
 git clone https://github.com/notpolyglot/lemonfile.git

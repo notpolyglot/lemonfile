@@ -13,6 +13,7 @@ swift run                        # run the debug binary directly (no .app bundle
 scripts/build-app.sh             # release build → build/LemonFile.app
 scripts/build-app.sh --run       # …and launch it
 scripts/build-app.sh --install   # …and copy to ~/Applications/LemonFile.app
+scripts/build-app.sh --dmg       # …and package build/LemonFile.dmg (drag-to-Applications installer)
 ```
 
 `swift run` works because `AppDelegate` sets the activation policy to `.regular`. Use the `.app` for everyday use: it has a proper icon, bundle ID and privacy prompts.
@@ -22,7 +23,9 @@ scripts/build-app.sh --install   # …and copy to ~/Applications/LemonFile.app
 1. Runs `swift build -c release`.
 2. Creates `build/LemonFile.app/Contents/{MacOS,Resources}`, then copies in the binary and `Resources/Info.plist`.
 3. On the first run, generates the app icon with `scripts/make-icon.swift`, which draws a lemon-yellow folder with a leaf and a lemon-slice emblem on a Mediterranean-blue tile into an `.iconset`. Run `swift scripts/make-icon.swift <dir> --preview` to also get a 1024px PNG. It converts that to `build/AppIcon.icns` with `iconutil`. To regenerate the icon, delete `build/AppIcon.icns`.
-4. Ad-hoc signs the app (`codesign --sign -`).
+4. Strips local symbol names (`strip -x`) and removes all extended attributes (`xattr -cr`).
+5. Ad-hoc signs the app (`codesign --sign -`), with no signing identity or team ID.
+6. With `--dmg`, builds a compressed disk image (`hdiutil`, UDZO) containing `LemonFile.app` and an `Applications` shortcut. The app is staged with `ditto --norsrc --noextattr --noqtn`, so the image has no resource forks, extended attributes or quarantine flags.
 
 ## Package settings
 
@@ -45,3 +48,16 @@ Because the app is ad-hoc signed, rebuilding gives it a new code signature, and 
 - For each view, the app writes `docs/screenshots/.ready` with its window ID, and the script captures **only that window** with `screencapture -l <id>`, so the desktop and other apps never appear.
 
 This needs Screen Recording permission for your terminal (System Settings → Privacy & Security → Screen Recording).
+
+## Automatic builds (GitHub Actions)
+
+`.github/workflows/build.yml` builds the app on GitHub's `macos-26` runner:
+
+- **Push a version tag** (`git tag v0.1.0 && git push origin v0.1.0`) to build and publish a GitHub Release with `LemonFile.dmg` attached.
+- **Run it manually** (Actions → Build → Run workflow) to build and keep the dmg as a workflow artifact only. Nothing is published.
+
+**No personal metadata:** CI builds run on a clean GitHub machine, so no local paths, usernames or hostnames can end up in them. On top of that, the build script strips and cleans the binary (see above), and the workflow **fails** if the binary contains any `/Users/` path. A local release build was checked too: zero personal paths, and an ad-hoc signature with no identity.
+
+The one attribute that can't be removed is `com.apple.provenance`. macOS stamps it on files created by apps such as Terminal, and it's protected by the system: `xattr -cr` can't remove it, even inside a writable disk image. Its content is 3 bytes (a format version and a small local counter, e.g. `01 02 0a`). There's no name, path, user or device ID in it, and it means nothing on another Mac. Every app built on a current Mac carries one.
+
+The app is ad-hoc signed, not notarized, so people who download it have to allow it once in System Settings → Privacy & Security → Open Anyway. Notarization would need a paid Apple Developer account, and the release would then carry your developer name.
