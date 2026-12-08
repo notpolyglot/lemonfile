@@ -27,6 +27,33 @@ struct WindowChrome: NSViewRepresentable {
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.styleMask.insert(.fullSizeContentView)
+            // SwiftUI ignores navigationSplitViewColumnWidth here (and restores
+            // saved widths below the minimum), so enforce it on AppKit's split view.
+            DispatchQueue.main.async { Self.enforceSidebarWidth(in: window) }
+        }
+
+        static let sidebarMin: CGFloat = 200
+        static let sidebarDefault: CGFloat = 220
+        static let sidebarMax: CGFloat = 320
+
+        static func enforceSidebarWidth(in window: NSWindow) {
+            guard let split = findSplitView(in: window.contentView),
+                  let controller = split.delegate as? NSSplitViewController,
+                  let sidebar = controller.splitViewItems.first else { return }
+            sidebar.minimumThickness = sidebarMin
+            sidebar.maximumThickness = sidebarMax
+            if !sidebar.isCollapsed, let first = split.arrangedSubviews.first, first.frame.width < sidebarMin {
+                split.setPosition(sidebarDefault, ofDividerAt: 0)
+            }
+        }
+
+        private static func findSplitView(in view: NSView?) -> NSSplitView? {
+            guard let view else { return nil }
+            if let split = view as? NSSplitView { return split }
+            for sub in view.subviews {
+                if let found = findSplitView(in: sub) { return found }
+            }
+            return nil
         }
     }
 }
