@@ -16,7 +16,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             SidebarView(model: model)
-                .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 300)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 320)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
             FileArea(model: model)

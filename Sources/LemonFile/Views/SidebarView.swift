@@ -128,7 +128,7 @@ private struct SidebarRow<Trailing: View>: View {
                 .font(.system(size: 13.5))
                 .foregroundStyle(isSelected ? Color.accentColor : .primary)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(.tail)
             Spacer(minLength: 0)
             trailing
         }

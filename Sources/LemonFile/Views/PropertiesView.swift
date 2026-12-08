@@ -24,8 +24,10 @@ struct PropertiesView: View {
                 .padding([.horizontal, .bottom], 12)
             }
         }
-        .frame(minWidth: 420, idealWidth: 480, minHeight: 480, idealHeight: 620)
+        // Fixed size + DialogWindowStyle → floats in tiling window managers.
+        .frame(width: 480, height: 620)
         .navigationTitle("\(model.name) Properties")
+        .background(DialogWindowStyle())
     }
 
     private var header: some View {

@@ -30,3 +30,22 @@ struct WindowChrome: NSViewRepresentable {
         }
     }
 }
+
+/// Makes a window behave like a dialog: fixed size, no fullscreen, no zoom.
+/// Tiling window managers (AeroSpace, yabai, Amethyst…) float windows that
+/// can't go fullscreen or be resized, instead of stretching them into a tile.
+struct DialogWindowStyle: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ConfigView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class ConfigView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.collectionBehavior.remove(.fullScreenPrimary)
+            window.collectionBehavior.insert(.fullScreenNone)
+            window.styleMask.remove(.resizable)
+            window.standardWindowButton(.zoomButton)?.isEnabled = false
+        }
+    }
+}

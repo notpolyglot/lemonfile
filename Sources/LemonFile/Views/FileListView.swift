@@ -31,21 +31,21 @@ struct FileListView: View {
                 }
                 .opacity(item.isHidden ? 0.55 : 1)
             }
-            .width(min: 180, ideal: 340)
+            .width(min: 120, ideal: 340)
 
             TableColumn("Date modified", value: \.modified) { item in
                 Text(item.modified, format: Self.dateStyle)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            .width(min: 110, ideal: 150)
+            .width(min: 70, ideal: 150)
 
             TableColumn("Type", value: \.kind) { item in
                 Text(item.kind)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .width(min: 80, ideal: 140)
+            .width(min: 50, ideal: 140)
 
             TableColumn("Size", value: \.sortSize) { item in
                 Text(item.displaySize)
@@ -53,7 +53,7 @@ struct FileListView: View {
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 60, ideal: 90)
+            .width(min: 44, ideal: 90)
         } rows: {
             ForEach(items) { item in
                 TableRow(item)

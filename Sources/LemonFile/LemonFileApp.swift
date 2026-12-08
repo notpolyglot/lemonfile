@@ -20,8 +20,7 @@ struct LemonFileApp: App {
         WindowGroup("Properties", id: WindowID.properties, for: URL.self) { $url in
             if let url { PropertiesView(url: url) }
         }
-        .defaultSize(width: 480, height: 620)
-        .windowResizability(.contentMinSize)
+        .windowResizability(.contentSize)
 
         Settings { SettingsView() }
     }
