@@ -21,6 +21,7 @@ Sources/LemonFile/
     AppCatalog.swift          Finds and launches terminals, editors and "Open With" apps
     Places.swift              Sidebar Places, Bookmarks (persisted), VolumeMonitor
     PermissionsManager.swift  Full Disk Access check, per-folder prompts, first-launch flag
+    SyntaxHighlighter.swift   Regex-based syntax highlighting for the gallery editor
     PropertiesModel.swift     Gathers file info, permissions, Spotlight/EXIF metadata, xattrs; counts folders
     Thumbnails.swift          IconCache, ThumbnailLoader (Quick Look), ThumbnailView, FileIcon
   Views/
@@ -118,8 +119,8 @@ Image dimensions come from Spotlight, falling back to ImageIO when the file isn'
 `GalleryView` shows `TextEditorStage` instead of a Quick Look preview when `TextFileEditor.canEdit` matches. That means the content type conforms to text, source code, JSON, XML or property list, or the extension is in a list of common text formats, and the file is at most 2 MB.
 
 - **Loading:** `TextFileEditor` loads off the main thread. It rejects data containing NUL bytes (binary) and decodes as UTF-8, then UTF-16 when there's a byte-order mark, then the encoding `NSString` detects.
-- **Saving:** edits autosave after an 800 ms debounce, and also on ⌘S, Esc and when the view disappears. Writes use `Data.write(options: [])`, which writes in place rather than through a temp file and rename, so extended attributes such as Finder tags and the file's identity survive.
-- **Text view:** `EditorTextView` wraps an `NSTextView` subclass (`SavingTextView`) that handles ⌘S itself. The app has no Save menu.
-- **Keys:** the gallery's ← / → / Return handlers return `.ignored` while an `NSText` is first responder, so typing isn't hijacked.
-
-A probe verified this end to end: UTF-8 edits saved with the same inode and the Finder tag kept; Latin-1 loaded correctly and was converted to UTF-8 when an emoji was added; binary files fell back to the preview; read-only files weren't editable.
+- **Explicit save only:** `edited()` just compares the text with what's on disk (`isDirty`). `save()` writes with `Data.write(options: [])`, in place rather than through a temp file and rename, so extended attributes such as Finder tags and the file's identity survive. Revert re-runs `load()`.
+- **Unsaved edits:** when the stage disappears (another file selected, window closed) with unsaved edits, `confirmSaveIfNeeded()` shows a Save / Don't Save alert. `AppDelegate.applicationShouldTerminate` calls `confirmBeforeQuit()` across all live editors, which are tracked in a weak `NSHashTable`.
+- **⌘S:** a normal *File → Save* menu item. It sits in the `.newItem` group because SwiftUI drops the standard `.saveItem` slot in non-document apps. It saves `TextFileEditor.saveTarget()`, the editor with unsaved edits in the key window, which is recorded when you type. SwiftUI focused values aren't used here because they didn't reliably reach the menu from an AppKit text view. A UI probe verified it: type in the gallery editor, the file on disk is unchanged, a synthetic ⌘S through the main menu writes it.
+- **Highlighting:** `SyntaxHighlighter` (`Model/SyntaxHighlighter.swift`) maps the file extension to a list of token rules, joins them into one regex alternation and scans left to right, so the earliest token wins. A `//` inside a string stays a string. It sets attributes only (no undo entries) and re-runs 120 ms after typing pauses. Colours are dynamic `NSColor`s with light and dark variants.
+- **Keys:** the gallery's ← / → / Return handlers return `.ignored` while an `NSText` is first responder, so typing isn't hijacked. Esc in the editor resigns first responder.

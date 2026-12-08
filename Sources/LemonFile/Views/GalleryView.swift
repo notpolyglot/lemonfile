@@ -50,9 +50,9 @@ struct GalleryView: View {
                     // Text files get the built-in mini editor (autosaves).
                     TextEditorStage(url: current.url)
                         .id(current.url)
-                        .padding(.horizontal, 28)
-                        .padding(.top, 20)
-                        .padding(.bottom, 8)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 8)
+                        .padding(.bottom, 6)
                 } else {
                     ThumbnailView(url: current.url, size: 1600, framed: current.isImage)
                         .padding(.horizontal, 28)

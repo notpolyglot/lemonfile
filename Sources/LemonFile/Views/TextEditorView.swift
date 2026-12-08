@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The gallery's built-in mini text editor: loads a text file, autosaves
-/// edits shortly after typing stops (⌘S saves now), keeps the file's encoding.
+/// The gallery's built-in mini text editor. Nothing is written until you
+/// click Save or press ⌘S. Leaving a file (or quitting) with unsaved edits
+/// asks first. Keeps the file's encoding.
 @MainActor
 final class TextFileEditor: ObservableObject {
     enum Status: Equatable {
@@ -13,27 +14,47 @@ final class TextFileEditor: ObservableObject {
     }
 
     let url: URL
+    let highlighter: SyntaxHighlighter?
     @Published private(set) var status: Status = .loading
     @Published private(set) var isDirty = false
     @Published private(set) var isReadOnly = false
     @Published private(set) var saveError: String?
     /// Set when saving had to switch the file from its old encoding to UTF-8.
     @Published private(set) var convertedToUTF8 = false
-    /// Bumped when new text is loaded, so the text view knows to replace its contents.
+    /// Bumped when text is (re)loaded from disk, so the text view replaces its contents.
     @Published private(set) var revision = 0
-    private(set) var text = ""
+    @Published private(set) var lastSaved: Date?
 
+    private(set) var text = ""
+    /// The text as it is on disk; edits are compared against this.
+    private var savedText = ""
     private var encoding: String.Encoding = .utf8
-    private var saveTask: Task<Void, Never>?
+
+    /// The window this editor is shown in (set as soon as you type).
+    weak var window: NSWindow?
+
+    /// Every live editor, so quitting can check for unsaved edits.
+    static let all = NSHashTable<TextFileEditor>.weakObjects()
+    static var hasUnsavedEdits: Bool { all.allObjects.contains { $0.isDirty } }
+
+    /// What File → Save (⌘S) should save: the editor with unsaved edits in the
+    /// front window. Doesn't depend on SwiftUI focus, which isn't reliable for
+    /// an AppKit text view inside the gallery.
+    static func saveTarget() -> TextFileEditor? {
+        let dirty = all.allObjects.filter(\.isDirty)
+        if let key = NSApp.keyWindow, let e = dirty.first(where: { $0.window === key }) { return e }
+        return dirty.count == 1 ? dirty[0] : nil
+    }
+
 
     /// Bigger files are previewed, not edited (keeps typing snappy).
     static let maxSize: Int64 = 2_000_000
 
     private static let extraTextExtensions: Set<String> = [
-        "md", "markdown", "txt", "text", "log", "csv", "tsv", "json", "yaml", "yml", "toml", "ini", "cfg",
-        "conf", "env", "xml", "plist", "html", "htm", "css", "scss", "js", "mjs", "ts", "tsx", "jsx",
-        "swift", "rs", "py", "rb", "go", "java", "kt", "c", "h", "cpp", "hpp", "m", "mm", "sh", "zsh",
-        "bash", "fish", "sql", "lua", "php", "vue", "svelte", "gitignore", "editorconfig", "srt", "vtt",
+        "md", "markdown", "txt", "text", "log", "csv", "tsv", "json", "jsonc", "yaml", "yml", "toml", "ini",
+        "cfg", "conf", "env", "xml", "plist", "html", "htm", "css", "scss", "less", "js", "mjs", "cjs", "ts",
+        "tsx", "jsx", "swift", "rs", "py", "rb", "go", "java", "kt", "c", "h", "cpp", "hpp", "m", "mm", "sh",
+        "zsh", "bash", "fish", "sql", "lua", "php", "vue", "svelte", "srt", "vtt", "properties",
     ]
 
     /// Whether the gallery should show the editor for this item.
@@ -51,9 +72,14 @@ final class TextFileEditor: ObservableObject {
 
     init(url: URL) {
         self.url = url
+        self.highlighter = SyntaxHighlighter(url: url)
+        Self.all.add(self)
         Task { await load() }
     }
 
+    var fileName: String { url.lastPathComponent }
+
+    /// Reads the file (also used by Revert).
     func load() async {
         let url = self.url
         let result = await Task.detached(priority: .userInitiated) { () -> Result<(String, String.Encoding), Error> in
@@ -61,26 +87,26 @@ final class TextFileEditor: ObservableObject {
                 let data = try Data(contentsOf: url)
                 if data.contains(0) { throw CocoaError(.fileReadCorruptFile) } // binary
                 if let s = String(data: data, encoding: .utf8) { return (s, .utf8) }
-                var used: UInt = 0
-                if let s = NSString(data: data, encoding: String.Encoding.utf16.rawValue) as String?,
-                   data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
+                if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
+                   let s = String(data: data, encoding: .utf16) {
                     return (s, .utf16)
                 }
                 let guess = NSString.stringEncoding(for: data, encodingOptions: nil, convertedString: nil,
                                                     usedLossyConversion: nil)
-                used = guess
-                guard used != 0, let s = String(data: data, encoding: String.Encoding(rawValue: used)) else {
+                guard guess != 0, let s = String(data: data, encoding: String.Encoding(rawValue: guess)) else {
                     throw CocoaError(.fileReadInapplicableStringEncoding)
                 }
-                return (s, String.Encoding(rawValue: used))
+                return (s, String.Encoding(rawValue: guess))
             }
         }.value
         switch result {
         case .success(let (s, enc)):
             text = s
+            savedText = s
             encoding = enc
             isReadOnly = !FileManager.default.isWritableFile(atPath: url.path)
             isDirty = false
+            saveError = nil
             revision += 1
             status = .ready
         case .failure(let error):
@@ -88,40 +114,83 @@ final class TextFileEditor: ObservableObject {
         }
     }
 
-    /// Called by the text view on every change.
+    /// Called by the text view on every change. Nothing is written to disk.
     func edited(_ newText: String) {
         guard !isReadOnly else { return }
         text = newText
-        isDirty = true
-        saveTask?.cancel()
-        saveTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(800))
-            guard !Task.isCancelled else { return }
-            self?.save()
-        }
+        isDirty = newText != savedText // typing then undoing back counts as clean
+    }
+
+    /// Discard edits and reload from disk.
+    func revert() {
+        Task { await load() }
     }
 
     /// Writes in place (not via a temp file), so the file keeps its identity,
     /// tags and other metadata.
-    func save() {
-        saveTask?.cancel()
-        guard isDirty, !isReadOnly else { return }
+    @discardableResult
+    func save() -> Bool {
+        guard isDirty, !isReadOnly else { return true }
         // Text that no longer fits an old encoding (e.g. an emoji in a Latin-1
-        // file) is saved as UTF-8 rather than losing the edit.
+        // file) is saved as UTF-8 rather than failing.
         if text.data(using: encoding) == nil {
             encoding = .utf8
             convertedToUTF8 = true
         }
         guard let data = text.data(using: encoding) else {
             saveError = "Can't encode this text."
-            return
+            return false
         }
         do {
             try data.write(to: url, options: [])
+            savedText = text
             isDirty = false
             saveError = nil
+            lastSaved = Date()
+            return true
         } catch {
             saveError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Asks Save / Don't Save for unsaved edits (after leaving the file).
+    func confirmSaveIfNeeded() {
+        guard isDirty else { return }
+        let alert = NSAlert()
+        alert.messageText = "Save changes to “\(fileName)”?"
+        alert.informativeText = "Your edits haven't been saved. If you don't save, they'll be lost."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Don't Save")
+        if alert.runModal() == .alertFirstButtonReturn {
+            if !save() {
+                let failed = NSAlert()
+                failed.messageText = "Couldn't save “\(fileName)”"
+                failed.informativeText = saveError ?? ""
+                failed.runModal()
+            }
+        } else {
+            isDirty = false
+        }
+    }
+
+    /// For quitting: one prompt covering every file with unsaved edits.
+    /// Returns false if the user cancels.
+    static func confirmBeforeQuit() -> Bool {
+        let dirty = all.allObjects.filter(\.isDirty)
+        guard !dirty.isEmpty else { return true }
+        let alert = NSAlert()
+        alert.messageText = dirty.count == 1
+            ? "Save changes to “\(dirty[0].fileName)” before quitting?"
+            : "Save changes to \(dirty.count) files before quitting?"
+        alert.informativeText = "Your edits haven't been saved."
+        alert.addButton(withTitle: dirty.count == 1 ? "Save" : "Save All")
+        alert.addButton(withTitle: "Don't Save")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return dirty.allSatisfy { $0.save() }
+        case .alertSecondButtonReturn: return true
+        default: return false
         }
     }
 }
@@ -151,20 +220,44 @@ struct TextEditorStage: View {
                                 .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    statusBadge.padding(10)
+                    saveBar.padding(10)
                 }
             }
         }
-        .onDisappear { editor.save() }
+        .onDisappear {
+            // Moved to another file or closed the window with unsaved edits.
+            let editor = self.editor
+            if editor.isDirty {
+                DispatchQueue.main.async { editor.confirmSaveIfNeeded() }
+            }
+        }
     }
 
-    @ViewBuilder private var statusBadge: some View {
-        let (text, symbol, color): (String, String, Color) =
-            if editor.isReadOnly { ("Read-only", "lock.fill", .secondary) }
-            else if let error = editor.saveError { ("Couldn't save: \(error)", "exclamationmark.triangle.fill", .orange) }
-            else if editor.isDirty { ("Edited", "pencil", .secondary) }
-            else if editor.convertedToUTF8 { ("Saved as UTF-8", "checkmark", .secondary) }
-            else { ("Saved", "checkmark", .secondary) }
+    @ViewBuilder private var saveBar: some View {
+        HStack(spacing: 8) {
+            if editor.isReadOnly {
+                badge("Read-only", "lock.fill", .secondary)
+                    .help("You don't have permission to change this file")
+            } else if let error = editor.saveError {
+                badge("Couldn't save: \(error)", "exclamationmark.triangle.fill", .orange)
+                Button("Save") { editor.save() }.buttonStyle(.glassProminent)
+            } else if editor.isDirty {
+                badge("Unsaved changes", "circle.fill", .orange)
+                Button("Revert") { editor.revert() }
+                    .buttonStyle(.glass)
+                    .help("Discard your edits and reload the file")
+                Button("Save") { editor.save() }
+                    .buttonStyle(.glassProminent)
+                    .help("Save changes (⌘S)")
+            } else if editor.lastSaved != nil {
+                badge(editor.convertedToUTF8 ? "Saved as UTF-8" : "Saved", "checkmark", .secondary)
+            }
+        }
+        .controlSize(.small)
+        .animation(.easeOut(duration: 0.15), value: editor.isDirty)
+    }
+
+    private func badge(_ text: String, _ symbol: String, _ color: Color) -> some View {
         Label(text, systemImage: symbol)
             .font(.caption)
             .foregroundStyle(color)
@@ -172,12 +265,11 @@ struct TextEditorStage: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .glassEffect(.regular, in: .capsule)
-            .help(editor.isReadOnly ? "You don't have permission to change this file" : "Changes save automatically (⌘S to save now)")
     }
 }
 
-/// NSTextView wrapper: plain text, monospaced, undo, find bar (⌘F), no smart
-/// substitutions. ⌘S saves; Esc hands focus back to the gallery.
+/// NSTextView wrapper: plain text, monospaced, syntax highlighting, undo,
+/// find bar (⌘F), no smart substitutions. Esc hands focus back to the gallery.
 struct EditorTextView: NSViewRepresentable {
     @ObservedObject var editor: TextFileEditor
 
@@ -190,15 +282,14 @@ struct EditorTextView: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
 
-        let tv = SavingTextView(frame: .zero)
-        tv.onSave = { [weak editor] in editor?.save() }
+        let tv = NSTextView(frame: .zero)
         tv.minSize = .zero
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
         tv.autoresizingMask = [.width]
         tv.textContainer?.widthTracksTextView = true
-        tv.textContainerInset = NSSize(width: 28, height: 24)
+        tv.textContainerInset = NSSize(width: 14, height: 12)
         tv.drawsBackground = false
         tv.isRichText = false
         tv.importsGraphics = false
@@ -210,8 +301,9 @@ struct EditorTextView: NSViewRepresentable {
         tv.isAutomaticTextReplacementEnabled = false
         tv.isAutomaticSpellingCorrectionEnabled = false
         tv.isContinuousSpellCheckingEnabled = false
-        tv.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        tv.font = SyntaxHighlighter.baseFont
         tv.textColor = .textColor
+        tv.typingAttributes = SyntaxHighlighter.baseAttributes
         tv.delegate = context.coordinator
         scroll.documentView = tv
         apply(to: tv, context: context)
@@ -229,6 +321,7 @@ struct EditorTextView: NSViewRepresentable {
         guard context.coordinator.shownRevision != editor.revision else { return }
         context.coordinator.shownRevision = editor.revision
         tv.string = editor.text
+        context.coordinator.highlight(tv)
         tv.undoManager?.removeAllActions()
         tv.scrollToBeginningOfDocument(nil)
     }
@@ -236,37 +329,46 @@ struct EditorTextView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         let editor: TextFileEditor
         var shownRevision = -1
+        private var pending: DispatchWorkItem?
 
         init(editor: TextFileEditor) { self.editor = editor }
 
+        func highlight(_ tv: NSTextView) {
+            MainActor.assumeIsolated {
+                guard let storage = tv.textStorage else { return }
+                if let h = editor.highlighter {
+                    h.highlight(storage)
+                } else {
+                    storage.setAttributes(SyntaxHighlighter.baseAttributes,
+                                          range: NSRange(location: 0, length: storage.length))
+                }
+                tv.typingAttributes = SyntaxHighlighter.baseAttributes
+            }
+        }
+
         func textDidChange(_ note: Notification) {
             guard let tv = note.object as? NSTextView else { return }
-            MainActor.assumeIsolated { editor.edited(tv.string) }
+            MainActor.assumeIsolated {
+                editor.window = tv.window
+                editor.edited(tv.string)
+            }
+            // Re-colour once typing pauses briefly, not on every keystroke.
+            pending?.cancel()
+            let work = DispatchWorkItem { [weak self, weak tv] in
+                if let tv { self?.highlight(tv) }
+            }
+            pending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             // Esc: stop editing so ← / → move through the gallery again.
             if selector == #selector(NSResponder.cancelOperation(_:)) {
-                if let finder = textView.enclosingScrollView, finder.isFindBarVisible { return false }
-                MainActor.assumeIsolated { editor.save() }
+                if let scroll = textView.enclosingScrollView, scroll.isFindBarVisible { return false }
                 textView.window?.makeFirstResponder(nil)
                 return true
             }
             return false
         }
-    }
-}
-
-/// NSTextView that handles ⌘S itself (the app has no Save menu item).
-final class SavingTextView: NSTextView {
-    var onSave: (() -> Void)?
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           event.charactersIgnoringModifiers == "s", window?.firstResponder === self {
-            onSave?()
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
     }
 }

@@ -33,6 +33,13 @@ enum WindowID {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Quitting with unsaved edits in the gallery text editor asks first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            TextFileEditor.confirmBeforeQuit() ? .terminateNow : .terminateCancel
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when run via `swift run` (no .app bundle).
         NSApp.setActivationPolicy(.regular)

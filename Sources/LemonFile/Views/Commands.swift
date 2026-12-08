@@ -11,6 +11,14 @@ struct FileCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
+            // ⌘S saves the gallery's text editor; edits are never saved automatically.
+            // (Lives here because SwiftUI drops the standard .saveItem slot in
+            // non-document apps.)
+            Button("Save") {
+                if let editor = TextFileEditor.saveTarget() { editor.save() } else { NSSound.beep() }
+            }
+            .keyboardShortcut("s", modifiers: .command)
+            Divider()
             Button("New Folder") { model?.newFolder() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Button("New File") { model?.newFile() }

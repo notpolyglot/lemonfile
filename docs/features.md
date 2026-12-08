@@ -37,11 +37,13 @@ The view mode, hidden files setting and icon size are saved between launches.
 
 In gallery view, text files (plain text, Markdown, code, JSON/YAML/config and similar, up to 2 MB) appear in an **editable page** instead of a static preview. Click in and type:
 
-- **Autosave:** changes save about a second after you stop typing, and ⌘S saves immediately. A small badge shows *Edited*, *Saved* or *Read-only*.
-- **Editing:** plain text in a monospaced font, with undo/redo and ⌘F find. Smart quotes, dashes and autocorrect are off, so code and Markdown stay exactly as typed.
+- **Nothing is saved until you say so.** Click **Save** or press **⌘S** (File → Save). While you have unsaved edits, a bar shows *Unsaved changes* with **Revert** (reload from disk) and **Save**. Undoing back to the original clears it. This is deliberate, so a stray keystroke never changes a file.
+- **Leaving with unsaved edits asks first:** switching to another file or closing the window prompts *Save* / *Don't Save*. Quitting shows one prompt for all unsaved files (*Save All* / *Don't Save* / *Cancel*).
+- **Syntax highlighting** (Xcode-style colours, light and dark) for JSON, Markdown, YAML, TOML/INI/.env, HTML/XML/plist, CSS, Swift, Rust, JavaScript/TypeScript, Python, Go, C/C++/Objective-C, Java/Kotlin, shell, SQL, Ruby/PHP/Lua, plus .gitignore, Dockerfile and Makefile. Plain `.txt` stays plain. Files over 400 KB are editable but not highlighted, which keeps typing smooth.
+- **Editing:** monospaced text with undo/redo and ⌘F find. Smart quotes, dashes and autocorrect are off, so code and Markdown stay exactly as typed.
 - **Esc** leaves the editor, so ← / → move through files again. While you're typing, arrows and Return stay in the editor.
-- **Keeps the file intact:** saves in place, so tags, creation date and file identity are kept, in the file's original text encoding. If an edit adds characters that encoding can't store (for example an emoji in a Latin-1 file), the file is saved as UTF-8 instead and the badge says *Saved as UTF-8*.
-- **Read-only** files (ones you don't have permission to change) can be read but not edited. Binary files, or anything that isn't really text, fall back to the normal preview.
+- **Keeps the file intact:** saves in place, so tags, creation date and file identity are kept, in the file's original text encoding. If an edit adds characters that encoding can't store (for example an emoji in a Latin-1 file), the file is saved as UTF-8 and the badge says *Saved as UTF-8*.
+- **Read-only** files can be read but not edited. Binary files, or anything that isn't really text, fall back to the normal preview.
 
 ## Renaming
 
@@ -90,6 +92,7 @@ Sidebar items also have *Open in ‹terminal›*, *Open in ‹editor›* and *Co
 | New window | ⌘N |
 | New folder / New file | ⇧⌘N / ⌥⌘N |
 | Rename (in place) | F2 |
+| Save (gallery text editor) | ⌘S |
 | Duplicate | ⌘D |
 | Move to Trash | ⌘⌫ (does nothing while you're typing in a text field) |
 | Cut / Copy / Paste files | ⌘X / ⌘C / ⌘V |
