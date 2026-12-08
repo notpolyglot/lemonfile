@@ -19,6 +19,7 @@ Sources/LemonFile/
     DirectoryWatcher.swift    kqueue watcher that reloads on changes
     AppCatalog.swift          Finds and launches terminals, editors and "Open With" apps
     Places.swift              Sidebar Places, Bookmarks (persisted), VolumeMonitor
+    PermissionsManager.swift  Full Disk Access check, per-folder prompts, first-launch flag
     PropertiesModel.swift     Gathers file info, permissions, Spotlight/EXIF metadata, xattrs; counts folders
     Thumbnails.swift          IconCache, ThumbnailLoader (Quick Look), ThumbnailView, FileIcon
   Views/
@@ -35,6 +36,7 @@ Sources/LemonFile/
     StatusBar.swift           Item counts, free space, zoom slider
     Commands.swift            Menu bar commands and keyboard shortcuts
     SettingsView.swift        Default terminal and editor pickers
+    PermissionsView.swift     Permissions panel (first-launch sheet + Settings tab)
     PropertiesView.swift      Properties window: General · Permissions · Metadata tabs
 ```
 

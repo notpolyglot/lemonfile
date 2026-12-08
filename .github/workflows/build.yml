@@ -1,8 +1,12 @@
-# Builds LemonFile.app on GitHub's macOS runners.
+# Builds LemonFile.app on GitHub's macOS runners and publishes releases
+# automatically.
 #
-# - Push a tag like v0.1.0  → builds and publishes a GitHub Release with LemonFile.dmg
-# - Run manually (Actions → Build → Run workflow) → builds and keeps the dmg as a
-#   workflow artifact only (nothing is published)
+# - Every push to main builds the app (checks that it compiles and is clean).
+# - If the version in Resources/Info.plist (CFBundleShortVersionString) has no
+#   release yet, it publishes one: tag v<version>, with LemonFile.dmg attached.
+#   → To ship a new release, bump the version and push. That's it.
+# - Run manually (Actions → Build → Run workflow) for a test build: the DMG is
+#   kept as a workflow artifact and nothing is published.
 #
 # Builds contain no personal metadata: they're made on a clean runner, the binary
 # is stripped, extended attributes are removed, the signature is ad hoc (no
@@ -11,11 +15,15 @@ name: Build
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -23,12 +31,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Toolchain
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sw_vers
-          swift --version
+          VERSION=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists; build only."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "No release for v$VERSION yet; will publish."
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Build LemonFile.app
+      - name: Build LemonFile.dmg
         run: scripts/build-app.sh --dmg
 
       - name: Check for leaked paths
@@ -44,8 +62,13 @@ jobs:
           name: LemonFile
           path: build/LemonFile.dmg
 
-      - name: Publish release (tags)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish release
+        if: github.event_name == 'push' && steps.version.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/LemonFile.dmg --title "LemonFile $GITHUB_REF_NAME" --generate-notes
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" build/LemonFile.dmg \
+            --target "$GITHUB_SHA" \
+            --title "LemonFile $VERSION" \
+            --generate-notes

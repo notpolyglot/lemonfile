@@ -99,9 +99,20 @@ The app targets macOS 26. The sidebar column gets Liquid Glass from the system, 
 - Status bar: a `.glassEffect(.regular, in: .capsule)` in a bottom `safeAreaInset`.
 - Gallery: the caption capsule and filmstrip sit in a `GlassEffectContainer`.
 
+## Permissions (first launch)
+
+macOS has no single "allow all files" prompt. On first launch, LemonFile shows a **Welcome** sheet with two options:
+
+- **Full Disk Access (recommended):** one switch in System Settings covers Desktop, Documents, Downloads, external and network drives, and protected folders. Apps can't prompt for it, so the button opens the right System Settings page and a ✓ appears as soon as it's on. LemonFile checks this by trying to read a file that only Full Disk Access can open, which never shows a prompt. *Show LemonFile in Finder* helps if you need to drag the app into the list.
+- **Ask for each folder:** triggers the standard Desktop, Documents and Downloads prompts one after another, now rather than later.
+
+The same panel is in **Settings → Permissions**.
+
+**Note:** the app is ad-hoc signed, so macOS ties permissions to that exact build. After installing a new version you may need to turn Full Disk Access off and on again, or answer the folder prompts again.
+
 ## Settings (⌘,)
 
-Choose the **default terminal** and **default editor** used by ⌥⌘T, ⌥⌘E, the ⋯ menu and the sidebar menu. *Automatic* picks the first one found, in the priority order listed in [external-apps.md](external-apps.md).
+**General:** choose the **default terminal** and **default editor** used by ⌥⌘T, ⌥⌘E, the ⋯ menu and the sidebar menu. *Automatic* picks the first one found, in the priority order listed in [external-apps.md](external-apps.md).
 
 ## Live updates
 

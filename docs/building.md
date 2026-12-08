@@ -49,12 +49,14 @@ Because the app is ad-hoc signed, rebuilding gives it a new code signature, and 
 
 This needs Screen Recording permission for your terminal (System Settings → Privacy & Security → Screen Recording).
 
-## Automatic builds (GitHub Actions)
+## Automatic builds and releases (GitHub Actions)
 
-`.github/workflows/build.yml` builds the app on GitHub's `macos-26` runner:
+`.github/workflows/build.yml` runs on GitHub's `macos-26` runner:
 
-- **Push a version tag** (`git tag v0.1.0 && git push origin v0.1.0`) to build and publish a GitHub Release with `LemonFile.dmg` attached.
-- **Run it manually** (Actions → Build → Run workflow) to build and keep the dmg as a workflow artifact only. Nothing is published.
+- **Every push to `main`** builds the app, which checks that it compiles and that the binary has no personal paths.
+- **Releases are automatic.** If the version in `Resources/Info.plist` (`CFBundleShortVersionString`) has no release yet, the workflow publishes one, tagged `v<version>`, with `LemonFile.dmg` attached and generated release notes.
+- **To ship a new version**, bump `CFBundleShortVersionString` (and `CFBundleVersion`), commit and push. Pushes that don't change the version publish nothing.
+- **Manual runs** (Actions → Build → Run workflow) build a test DMG and keep it as a workflow artifact. Nothing is published.
 
 **No personal metadata:** CI builds run on a clean GitHub machine, so no local paths, usernames or hostnames can end up in them. On top of that, the build script strips and cleans the binary (see above), and the workflow **fails** if the binary contains any `/Users/` path. A local release build was checked too: zero personal paths, and an ad-hoc signature with no identity.
 

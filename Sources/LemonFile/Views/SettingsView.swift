@@ -1,7 +1,21 @@
 import SwiftUI
 
-/// ⌘, — choose the default terminal and editor used by shortcuts and toolbar.
+/// ⌘, — General (default terminal/editor) and Permissions tabs.
 struct SettingsView: View {
+    var body: some View {
+        TabView {
+            AppsSettings()
+                .tabItem { Label("General", systemImage: "gearshape") }
+            PermissionsPanel()
+                .padding(20)
+                .frame(width: 560)
+                .tabItem { Label("Permissions", systemImage: "lock.shield") }
+        }
+    }
+}
+
+/// Default terminal and editor used by shortcuts and the ⋯ menu.
+private struct AppsSettings: View {
     @ObservedObject private var catalog = AppCatalog.shared
     @AppStorage("defaultTerminal") private var terminal = ""
     @AppStorage("defaultEditor") private var editor = ""

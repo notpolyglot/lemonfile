@@ -4,6 +4,9 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var model: BrowserModel
     @State private var columns: NavigationSplitViewVisibility = .all
+    @State private var showPermissions = false
+    /// Only the first window of a launch shows the first-run permissions sheet.
+    private static var didOfferPermissions = false
 
     /// Space the close/minimise/zoom buttons need when the sidebar is hidden.
     static let trafficLightsWidth: CGFloat = 70
@@ -45,6 +48,18 @@ struct ContentView: View {
         .focusedSceneObject(model)
         .background(WindowChrome())
         .task { if DemoMode.isOn { await DemoMode.run(model) } }
+        .onAppear {
+            if !Self.didOfferPermissions, PermissionsManager.shared.shouldShowOnboarding {
+                Self.didOfferPermissions = true
+                showPermissions = true
+            }
+        }
+        .sheet(isPresented: $showPermissions, onDismiss: {
+            PermissionsManager.shared.markOnboardingShown()
+            model.reload()
+        }) {
+            PermissionsOnboarding { showPermissions = false }
+        }
         .onCopyCommand { model.selectedItems.map { NSItemProvider(object: $0.url as NSURL) } }
         .onCutCommand {
             model.copyToPasteboard(model.selectedItems, cut: true)

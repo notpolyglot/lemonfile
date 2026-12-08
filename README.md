@@ -26,7 +26,7 @@ A minimal SwiftUI file explorer for macOS 26. It has a **GNOME Files–style hea
 
 Requires **macOS 26 (Tahoe)**.
 
-**Download:** grab `LemonFile.dmg` from [Releases](https://github.com/notpolyglot/lemonfile/releases), open it, and drag **LemonFile** onto **Applications**. The app isn't notarized (it's a free side project), so the first time you open it macOS will block it. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
+**Download:** grab `LemonFile.dmg` from [Releases](https://github.com/notpolyglot/lemonfile/releases), open it, and drag **LemonFile** onto **Applications**. The app isn't notarized (it's a free side project), so the first time you open it macOS will block it. Go to **System Settings → Privacy & Security** and click **Open Anyway**. On first launch LemonFile helps you grant folder access. Full Disk Access is the one-switch option.
 
 **Build it yourself** (Swift 6.2+; Command Line Tools are enough, no Xcode needed):
 
