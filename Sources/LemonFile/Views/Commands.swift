@@ -4,6 +4,7 @@ import SwiftUI
 /// Menu bar commands. They act on the focused window's BrowserModel.
 struct FileCommands: Commands {
     @FocusedObject private var model: BrowserModel?
+    @Environment(\.openWindow) private var openWindow
 
     /// F2 renames, like Windows.
     private static let f2 = KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!))
@@ -29,6 +30,12 @@ struct FileCommands: Commands {
             Button("Move to Trash") { model?.trashSelection() }
                 .keyboardShortcut(.delete, modifiers: .command)
             Divider()
+            Button("Properties") {
+                guard let model else { return }
+                let urls = model.selectedItems.isEmpty ? [model.currentURL] : model.selectedItems.map(\.url)
+                for url in urls.prefix(10) { openWindow(id: WindowID.properties, value: url) }
+            }
+            .keyboardShortcut("i", modifiers: .command)
             Button("Copy Path") { model.map { $0.copyPaths($0.selectedItems) } }
                 .keyboardShortcut("c", modifiers: [.command, .option])
         }

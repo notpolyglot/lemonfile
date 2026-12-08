@@ -20,7 +20,7 @@ struct FileContextMenu: View {
             OpenWithMenu(urls: [items[0].url])
         }
         if items.count == 1, items[0].isFolder {
-            Button("Open in New Window") { openWindow(value: items[0].url) }
+            Button("Open in New Window") { openWindow(id: WindowID.browser, value: items[0].url) }
         }
 
         Divider()
@@ -45,6 +45,10 @@ struct FileContextMenu: View {
         Button("Show in Finder") { model.revealInFinder(items) }
         if items.count == 1, items[0].isFolder {
             Button("Add to Sidebar") { Bookmarks.shared.add(items[0].url) }
+        }
+        Divider()
+        Button("Properties") {
+            for item in items.prefix(10) { openWindow(id: WindowID.properties, value: item.url) }
         }
     }
 
@@ -72,6 +76,8 @@ struct FileContextMenu: View {
         Button("Copy Path") { model.copyPaths([]) }
         Button("Show in Finder") { model.revealInFinder([]) }
         Button("Add to Sidebar") { Bookmarks.shared.add(model.currentURL) }
+        Divider()
+        Button("Properties") { openWindow(id: WindowID.properties, value: model.currentURL) }
     }
 
     // MARK: Terminals & editors

@@ -7,7 +7,7 @@ struct LemonFileApp: App {
 
     var body: some Scene {
         // Each window gets its own starting folder; nil means Home.
-        WindowGroup(for: URL.self) { $url in
+        WindowGroup(id: WindowID.browser, for: URL.self) { $url in
             ContentView(startURL: url)
         }
         .defaultSize(width: 1100, height: 700)
@@ -15,8 +15,22 @@ struct LemonFileApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands { FileCommands() }
 
+        // One Properties window per file (⌘I / right-click → Properties).
+        // Opening the same file again brings its window to the front.
+        WindowGroup("Properties", id: WindowID.properties, for: URL.self) { $url in
+            if let url { PropertiesView(url: url) }
+        }
+        .defaultSize(width: 480, height: 620)
+        .windowResizability(.contentMinSize)
+
         Settings { SettingsView() }
     }
+}
+
+/// Scene IDs. Both window groups take a URL, so opening a window must say which.
+enum WindowID {
+    static let browser = "browser"
+    static let properties = "properties"
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

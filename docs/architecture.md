@@ -19,6 +19,7 @@ Sources/LemonFile/
     DirectoryWatcher.swift    kqueue watcher that reloads on changes
     AppCatalog.swift          Finds and launches terminals, editors and "Open With" apps
     Places.swift              Sidebar Places, Bookmarks (persisted), VolumeMonitor
+    PropertiesModel.swift     Gathers file info, permissions, Spotlight/EXIF metadata, xattrs; counts folders
     Thumbnails.swift          IconCache, ThumbnailLoader (Quick Look), ThumbnailView, FileIcon
   Views/
     ContentView.swift         Window layout, error alert, FileArea (picks the view mode)
@@ -34,6 +35,7 @@ Sources/LemonFile/
     StatusBar.swift           Item counts, free space, zoom slider
     Commands.swift            Menu bar commands and keyboard shortcuts
     SettingsView.swift        Default terminal and editor pickers
+    PropertiesView.swift      Properties window: General · Permissions · Metadata tabs
 ```
 
 ## Data flow
@@ -96,3 +98,14 @@ An earlier version put the header controls in a SwiftUI `.toolbar`. NSToolbar la
 
 ### Inline rename
 `model.renameTarget` holds the item being renamed, and each view swaps that item's name label for `InlineRenameField`. That field is an `NSViewRepresentable` around `NSTextField`, because SwiftUI's `TextField` can't reliably take focus or set a selected range inside a `Table` cell. On appearing, it makes itself first responder and selects the name up to the extension (the whole name for folders). Return commits (`insertNewline`), Esc cancels (`cancelOperation`), and losing focus commits. A `finished` flag stops Return and end-of-editing from committing twice. A probe verified this end to end: `untitled.txt` was selected as `{0, 8}`, typing plus Return gave `notes.txt`, a folder was selected whole, and Esc cancelled.
+
+### Properties window
+`LemonFileApp` has two `WindowGroup`s that both take a `URL`: the browser (`WindowID.browser`) and Properties (`WindowID.properties`). Because their types match, every `openWindow` call names the ID. `PropertiesModel` collects everything when the window opens:
+
+- **`URLResourceValues`**: sizes, dates, type, flags and volume.
+- **`FileManager.attributesOfItem`**: owner, group, POSIX mode and inode.
+- **Spotlight** (`MDItemCopyAttributes`, with `MDSchemaCopyDisplayNameForAttribute` for readable labels).
+- **ImageIO** (`CGImageSourceCopyPropertiesAtIndex`, one section per sub-dictionary).
+- **`listxattr`/`getxattr`**: extended attribute names and sizes.
+
+Image dimensions come from Spotlight, falling back to ImageIO when the file isn't indexed yet. Folder totals come from an `AsyncStream` fed by a detached `FileManager.enumerator` walk, which reports every 400 items. Closing the window ends the stream, and that cancels the walk.

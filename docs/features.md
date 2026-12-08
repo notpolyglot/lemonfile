@@ -37,6 +37,16 @@ The view mode, hidden files setting and icon size are saved between launches.
 
 **New Folder / New File, F2, or right-click → Rename** edits the name **in place**, like Finder: the name turns into a text field with the text selected. Files have just the name selected (`photo` of `photo.jpg`), so typing keeps the extension. Folders have the whole name selected. **Return** saves, **Esc** cancels, and clicking elsewhere saves. This works in list, grid and gallery.
 
+## Properties (⌘I)
+
+**Right-click → Properties** (or ⌘I) opens a Properties window for each selected item, or for the current folder if nothing is selected (up to 10 at once). Opening the same item again brings its window to the front.
+
+| Tab | Shows |
+|---|---|
+| **General** | Kind, size (and exact byte count), size on disk, location, symlink target, type identifier, dimensions (images), duration (audio/video), hidden, default app. For folders, **contents and total size** are counted in the background with a live total. Dates: created, modified, last opened, added, attributes changed. *Show in Finder* and *Copy Path* buttons. |
+| **Permissions** | Owner, group, locked, a read/write/execute grid for owner/group/everyone, mode as `rwxr-xr-x (755)`. Advanced: volume, file system, inode, hard links. |
+| **Metadata** | **All** Spotlight metadata with macOS's own readable names, ImageIO sections for images (EXIF, TIFF, GPS, JFIF…), and extended attributes (quarantine, where-from, tags…). Has a filter field. Right-click any value to copy it. |
+
 ## Right-click menu
 
 **On a file or selection:**
@@ -46,12 +56,14 @@ The view mode, hidden files setting and icon size are saved between launches.
 - **Open in VS Code / Zed / …**: one item per editor, or a submenu if you have more than 3
 - Cut · Copy · Paste Into Folder · Duplicate · Rename · Move to Trash
 - Copy Path(s) · Show in Finder · Add to Sidebar
+- **Properties**
 
 **On empty space:**
 - New Folder · New File · Paste
 - Open the current folder in a terminal or editor
 - Show Hidden Files · View As ▸
 - Copy Path · Show in Finder · Add to Sidebar
+- **Properties** (of the current folder)
 
 Sidebar items also have *Open in ‹terminal›*, *Open in ‹editor›* and *Copy Path*.
 
@@ -71,6 +83,7 @@ Sidebar items also have *Open in ‹terminal›*, *Open in ‹editor›* and *Co
 | Move to Trash | ⌘⌫ (does nothing while you're typing in a text field) |
 | Cut / Copy / Paste files | ⌘X / ⌘C / ⌘V |
 | Copy path | ⌥⌘C |
+| Properties | ⌘I |
 | Open in default terminal | ⌥⌘T |
 | Open in default editor | ⌥⌘E |
 | List / Grid / Gallery | ⌘1 / ⌘2 / ⌘3 |
