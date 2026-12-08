@@ -52,6 +52,7 @@ The view mode, hidden files setting and icon size are saved between launches.
 **On a file or selection:**
 - Open · Open With ▸ (default app first, then every app that can open the file, then *Other…*)
 - Open in New Window (folders)
+- **Show Package Contents** (apps and other bundles such as `.app`, `.bundle` or `.photoslibrary`): browse inside the bundle, like Finder. Double-clicking a bundle still opens it.
 - **Open in Terminal ▸**: opens in the folder, or for a file, in the folder that contains it
 - **Open in VS Code / Zed / …**: one item per editor, or a submenu if you have more than 3
 - Cut · Copy · Paste Into Folder · Duplicate · Rename · Move to Trash

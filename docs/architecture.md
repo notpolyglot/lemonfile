@@ -70,7 +70,7 @@ Sources/LemonFile/
 The same folder can come back from different APIs as different URLs: with or without a trailing slash, with `..`, or as a `file://` reference. `URL.normalized` (in `FileItem.swift`) turns every URL into a standardised, slash-free URL. All URLs stored in the model, selection, history, bookmarks and sidebar tags are normalised, so `==` works as expected.
 
 ### Listing
-`FileItem.contents(of:showHidden:)` reads all metadata in one `contentsOfDirectory(includingPropertiesForKeys:)` call, off the main thread. A load is dropped if the user has navigated elsewhere before it finishes (the `url == currentURL` check). Symlinks to folders count as folders. Packages such as `.app` are directories, but `isFolder` is false for them, so they open instead of being navigated into.
+`FileItem.contents(of:showHidden:)` reads all metadata in one `contentsOfDirectory(includingPropertiesForKeys:)` call, off the main thread. A load is dropped if the user has navigated elsewhere before it finishes (the `url == currentURL` check). Symlinks to folders count as folders. Packages such as `.app` are directories, but `isFolder` is false for them, so they open instead of being navigated into. *Show Package Contents* calls `navigate(to:)` on the bundle directly.
 
 ### Sorting
 The `Table` binds `sortOrder: [KeyPathComparator<FileItem>]`. The grid and gallery reuse the same order. `displayItems` sorts, then splits the result into folders followed by files. Size sorting uses `sortSize`, which is -1 for folders.
