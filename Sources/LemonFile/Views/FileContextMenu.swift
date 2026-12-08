@@ -1,0 +1,137 @@
+import SwiftUI
+
+/// Right-click menu shared by every view mode. With no items it acts on the
+/// current folder (background click).
+struct FileContextMenu: View {
+    @ObservedObject var model: BrowserModel
+    @ObservedObject private var catalog = AppCatalog.shared
+    let items: [FileItem]
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        if items.isEmpty { backgroundMenu } else { itemMenu }
+    }
+
+    // MARK: Item menu
+
+    @ViewBuilder private var itemMenu: some View {
+        Button("Open") { model.open(items) }
+        if items.count == 1 {
+            OpenWithMenu(urls: [items[0].url])
+        }
+        if items.count == 1, items[0].isFolder {
+            Button("Open in New Window") { openWindow(value: items[0].url) }
+        }
+
+        Divider()
+        terminalItems(dir: model.workingDirectory(for: items))
+        editorItems(targets: items.map(\.url))
+
+        Divider()
+        Button("Cut") { model.copyToPasteboard(items, cut: true) }
+        Button("Copy") { model.copyToPasteboard(items) }
+        if items.count == 1, items[0].isFolder {
+            Button("Paste Into Folder") { model.paste(into: items[0].url) }
+                .disabled(!model.canPaste)
+        }
+        Button("Duplicate") { model.duplicate(items) }
+        if items.count == 1 {
+            Button("Rename") { model.beginRename(items[0]) }
+        }
+        Button("Move to Trash", role: .destructive) { model.trash(items) }
+
+        Divider()
+        Button(items.count == 1 ? "Copy Path" : "Copy Paths") { model.copyPaths(items) }
+        Button("Show in Finder") { model.revealInFinder(items) }
+        if items.count == 1, items[0].isFolder {
+            Button("Add to Sidebar") { Bookmarks.shared.add(items[0].url) }
+        }
+    }
+
+    // MARK: Background menu
+
+    @ViewBuilder private var backgroundMenu: some View {
+        Button("New Folder") { model.newFolder() }
+        Button("New File") { model.newFile() }
+        Button("Paste") { model.paste() }
+            .disabled(!model.canPaste)
+
+        Divider()
+        terminalItems(dir: model.currentURL)
+        editorItems(targets: [model.currentURL])
+
+        Divider()
+        Toggle("Show Hidden Files", isOn: $model.showHidden)
+        Menu("View As") {
+            Picker("View As", selection: $model.viewMode) {
+                ForEach(BrowserModel.ViewMode.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+        }
+        Divider()
+        Button("Copy Path") { model.copyPaths([]) }
+        Button("Show in Finder") { model.revealInFinder([]) }
+        Button("Add to Sidebar") { Bookmarks.shared.add(model.currentURL) }
+    }
+
+    // MARK: Terminals & editors
+    // One installed app → inline "Open in X"; several → a submenu.
+
+    @ViewBuilder private func terminalItems(dir: URL) -> some View {
+        let terms = catalog.terminals
+        if terms.count == 1, let t = terms.first {
+            appButton("Open in \(t.name)", t) { AppCatalog.openTerminal(t, at: dir) }
+        } else if !terms.isEmpty {
+            Menu("Open in Terminal") {
+                ForEach(terms) { t in
+                    appButton(t.name, t) { AppCatalog.openTerminal(t, at: dir) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func editorItems(targets: [URL]) -> some View {
+        let editors = catalog.editors
+        if editors.count <= 3 {
+            ForEach(editors) { e in
+                appButton("Open in \(e.name)", e) { AppCatalog.open(targets, with: e) }
+            }
+        } else {
+            Menu("Open in Editor") {
+                ForEach(editors) { e in
+                    appButton(e.name, e) { AppCatalog.open(targets, with: e) }
+                }
+            }
+        }
+    }
+
+    private func appButton(_ title: String, _ app: ExternalApp, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label { Text(title) } icon: { Image(nsImage: app.menuIcon) }
+        }
+    }
+}
+
+/// "Open With ▸" submenu listing every app that claims the file type.
+struct OpenWithMenu: View {
+    let urls: [URL]
+
+    var body: some View {
+        Menu("Open With") {
+            if let first = urls.first {
+                let apps = AppCatalog.shared.handlers(for: first)
+                ForEach(apps) { app in
+                    Button {
+                        AppCatalog.open(urls, with: app)
+                    } label: {
+                        Label { Text(app.isDefault ? "\(app.name) (default)" : app.name) }
+                            icon: { Image(nsImage: app.menuIcon) }
+                    }
+                    if app.isDefault && apps.count > 1 { Divider() }
+                }
+            }
+            Divider()
+            Button("Other…") { AppCatalog.chooseOtherApp(for: urls) }
+        }
+    }
+}

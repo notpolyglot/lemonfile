@@ -1,0 +1,32 @@
+import AppKit
+import SwiftUI
+
+/// One-time AppKit window setup for the custom header bar.
+///
+/// The SwiftUI scene uses `.windowStyle(.hiddenTitleBar)`, which leaves a
+/// short (≈32pt) titlebar with the traffic lights centred at y≈16. Giving the
+/// window an *empty* unified NSToolbar makes the titlebar 52pt tall and
+/// centres the traffic lights at ≈26, matching `HeaderBar.height`. The
+/// titlebar is transparent and the content extends under it, so HeaderBar
+/// draws (and receives clicks) in that space.
+///
+/// This only configures the window once. It doesn't touch the toolbar
+/// afterwards; SwiftUI has no toolbar items of its own here.
+struct WindowChrome: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ConfigView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class ConfigView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, window.toolbar == nil else { return }
+            let toolbar = NSToolbar(identifier: "LemonFile.header")
+            toolbar.displayMode = .iconOnly
+            window.toolbar = toolbar
+            window.toolbarStyle = .unified
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.styleMask.insert(.fullSizeContentView)
+        }
+    }
+}

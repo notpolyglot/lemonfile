@@ -1,0 +1,48 @@
+<p align="center">
+  <img src="docs/images/icon.png" width="128" alt="LemonFile icon">
+</p>
+
+# 🍋 Lemon Mac App Collection
+
+A little collection of minimal, slightly goofy macOS apps, named after **Menton**, the lemon town on the French Riviera.
+
+| App | What it is | |
+|---|---|---|
+| **🍋 LemonFile** | A minimal file explorer for macOS | **you are here** |
+| 🍋 LemonSmartNotes | Smart notes app | coming soon |
+| 🍋 LemonShift | Blue light filter | coming soon |
+
+> [!NOTE]
+> **These apps are vibe coded.** They were built by describing what I wanted to an AI coding assistant ([Claude Code](https://claude.com/claude-code)) and iterating on the results. They work and I use them, but expect rough edges, and read the code before trusting it with anything important.
+
+---
+
+## LemonFile
+
+A minimal SwiftUI file explorer for macOS 26. It has a **GNOME Files–style header bar**, a **Windows 10–style details list**, image thumbnails and a gallery view, and it's covered in Liquid Glass. Right-click any folder to **open it in your terminal or code editor**.
+
+> Screenshots coming soon. To make your own, run `scripts/screenshots.sh` (see [building](docs/building.md#screenshots)).
+
+### Features
+
+- **Three views:** a striped details **list** with sortable Name / Date modified / Type / Size columns, a **grid** with Quick Look thumbnails, and a **gallery** with a big preview and a filmstrip (⌘1 / ⌘2 / ⌘3).
+- **Open in Terminal:** finds the terminals you have installed (Ghostty, iTerm2, Warp, kitty, Alacritty, WezTerm, Terminal…) and opens them in that folder.
+- **Open in your editor:** VS Code, Zed, Cursor, Sublime, JetBrains IDEs and more are found automatically. **Open With ▸** lists every app that can open the file.
+- **GNOME-style header bar:** a clickable path bar (⌘L to type a path), with search that replaces the path bar (⌘F). It never overflows when the window is small.
+- **Finder-style touches:** inline rename (F2), a soft sidebar with bookmarks and drives, cut/copy/paste of files, drag and drop, and live updates when files change.
+
+### Install
+
+Requires **macOS 26 (Tahoe)** and Swift 6.2+. Command Line Tools are enough; Xcode is not needed.
+
+```bash
+git clone https://github.com/notpolyglot/lemonfile.git
+cd lemonfile
+scripts/build-app.sh --install   # builds LemonFile.app and copies it to ~/Applications
+```
+
+Or `scripts/build-app.sh --run` to build and launch without installing, or `swift run` for a quick dev run.
+
+### Docs
+
+Everything is documented in [`docs/`](docs/README.md): [features & shortcuts](docs/features.md), [building](docs/building.md), [architecture](docs/architecture.md), [how terminals and editors are found](docs/external-apps.md), and [known limitations](docs/roadmap.md).

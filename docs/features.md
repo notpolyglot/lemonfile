@@ -1,0 +1,95 @@
+# Features
+
+## Window layout
+
+```
+┌──────────────┬───────────────────────────────────────────────────────┐
+│ ● ● ●        │ ◧ [‹ ›] [ ⌂ Home / code / macos-file-explorer ] [🔍 ≡ ▦ ▣ ⋯] │  header bar
+│ Places       │ Name             Date modified   Type     Size        │
+│  Home        │ 📁 Sources       08/12/2026 …    Folder               │
+│  Desktop     │ 📁 docs          …               Folder               │
+│  …           │ 📄 Package.swift …               Swift    1 KB        │
+│ Bookmarks    │                                                       │
+│ Devices      │  ( 7 items, 1 selected (1 KB)      412 GB free ─○─ )  │  status bar
+└──────────────┴───────────────────────────────────────────────────────┘
+```
+
+- **Header bar:** a custom GNOME-style bar that replaces the macOS titlebar. Left to right: sidebar toggle, back/forward, the **path bar**, then search, the list/grid/gallery buttons and the ⋯ menu, all on Liquid Glass capsules. Drag empty parts of the bar to move the window, or double-click to zoom it. The traffic lights line up with it. **It never overflows:** below 520pt the view buttons move into the ⋯ menu, and the path bar shows fewer folders. Back/forward are always there.
+- **Path bar:** click a segment to jump to that folder. Paths under Home start with a ⌂ Home crumb, and volumes start with a drive crumb. Leading folders collapse into `…` to fit the space, down to just the current folder. **Double-click it or press ⌘L** to type a path; `~`, absolute and relative paths all work. Typing a file's path opens its folder and selects the file. You can drop files on a crumb to move them there.
+- **Sidebar** (custom rows in the macOS 26 Finder style: the selected row is a soft grey pill with an accent-coloured icon and label; other rows get a faint highlight on hover):
+  - *Places*: Home, Desktop, Documents, Downloads, Pictures, Music, Movies, Applications.
+  - *Bookmarks*: drag folders in, or right-click a folder and choose *Add to Sidebar*. Right-click a bookmark to remove it.
+  - *Devices*: mounted volumes, with an eject button on removable drives.
+- **Status bar:** a floating Liquid Glass capsule at the bottom that content scrolls under. Shows item count, selection count and size, free space, and an icon-size slider in grid mode.
+- **Search** (🔍 or ⌘F) works like GNOME Files: the path bar turns into a search field that filters the current folder as you type. Esc closes it and clears the filter, and so does navigating to another folder.
+
+## View modes (⌘1 / ⌘2 / ⌘3)
+
+| Mode | Description |
+|---|---|
+| **List** | Windows 10 "Details" table with Name, Date modified, Type and Size columns, with **striped rows**. Click a header to sort; folders always come first. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. |
+| **Grid** | Icons with live **Quick Look thumbnails** for images, PDFs, videos, fonts and more. Change the size with ⌘= / ⌘- or the status bar slider (32–256 pt). ⌘-click to toggle, ⇧-click for a range. |
+| **Gallery** | A large preview of the selected file, with the caption and filmstrip floating on Liquid Glass below it. ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. |
+
+The view mode, hidden files setting and icon size are saved between launches.
+
+## Renaming
+
+**New Folder / New File, F2, or right-click → Rename** edits the name **in place**, like Finder: the name turns into a text field with the text selected. Files have just the name selected (`photo` of `photo.jpg`), so typing keeps the extension. Folders have the whole name selected. **Return** saves, **Esc** cancels, and clicking elsewhere saves. This works in list, grid and gallery.
+
+## Right-click menu
+
+**On a file or selection:**
+- Open · Open With ▸ (default app first, then every app that can open the file, then *Other…*)
+- Open in New Window (folders)
+- **Open in Terminal ▸**: opens in the folder, or for a file, in the folder that contains it
+- **Open in VS Code / Zed / …**: one item per editor, or a submenu if you have more than 3
+- Cut · Copy · Paste Into Folder · Duplicate · Rename · Move to Trash
+- Copy Path(s) · Show in Finder · Add to Sidebar
+
+**On empty space:**
+- New Folder · New File · Paste
+- Open the current folder in a terminal or editor
+- Show Hidden Files · View As ▸
+- Copy Path · Show in Finder · Add to Sidebar
+
+Sidebar items also have *Open in ‹terminal›*, *Open in ‹editor›* and *Copy Path*.
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+|---|---|
+| Back / Forward | ⌘[ / ⌘] |
+| Enclosing folder | ⌘↑ |
+| Open selection | ⌘↓ (or double-click; Return in gallery) |
+| Go to location | ⌘L |
+| Search folder | ⌘F (Esc closes) |
+| New window | ⌘N |
+| New folder / New file | ⇧⌘N / ⌥⌘N |
+| Rename (in place) | F2 |
+| Duplicate | ⌘D |
+| Move to Trash | ⌘⌫ (does nothing while you're typing in a text field) |
+| Cut / Copy / Paste files | ⌘X / ⌘C / ⌘V |
+| Copy path | ⌥⌘C |
+| Open in default terminal | ⌥⌘T |
+| Open in default editor | ⌥⌘E |
+| List / Grid / Gallery | ⌘1 / ⌘2 / ⌘3 |
+| Toggle hidden files | ⇧⌘. |
+| Bigger / smaller icons | ⌘= / ⌘- |
+| Reload | ⌘R |
+| Settings | ⌘, |
+
+## Liquid Glass
+
+The app targets macOS 26. The sidebar column gets Liquid Glass from the system, and the custom parts use it explicitly:
+- Header bar: each group (sidebar toggle · back/forward · path bar or search · actions) is a `.glassEffect` capsule inside a `GlassEffectContainer`, in a top `safeAreaInset`, so files scroll beneath it.
+- Status bar: a `.glassEffect(.regular, in: .capsule)` in a bottom `safeAreaInset`.
+- Gallery: the caption capsule and filmstrip sit in a `GlassEffectContainer`.
+
+## Settings (⌘,)
+
+Choose the **default terminal** and **default editor** used by ⌥⌘T, ⌥⌘E, the ⋯ menu and the sidebar menu. *Automatic* picks the first one found, in the priority order listed in [external-apps.md](external-apps.md).
+
+## Live updates
+
+The current folder is watched with a kqueue `DispatchSource`. Files created, deleted or renamed by other apps (or a terminal) show up within about 150 ms, and the selection is kept.

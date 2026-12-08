@@ -1,0 +1,109 @@
+import AppKit
+import QuickLookThumbnailing
+import SwiftUI
+
+/// File icons from NSWorkspace, cached by path.
+final class IconCache: @unchecked Sendable {
+    static let shared = IconCache()
+    private let icons = NSCache<NSString, NSImage>()
+    private let menuIcons = NSCache<NSString, NSImage>()
+
+    func icon(for url: URL) -> NSImage {
+        let key = url.path as NSString
+        if let img = icons.object(forKey: key) { return img }
+        let img = NSWorkspace.shared.icon(forFile: url.path)
+        icons.setObject(img, forKey: key)
+        return img
+    }
+
+    /// A 16pt copy, sized for menus.
+    func menuIcon(for url: URL) -> NSImage {
+        let key = url.path as NSString
+        if let img = menuIcons.object(forKey: key) { return img }
+        let img = (NSWorkspace.shared.icon(forFile: url.path).copy() as? NSImage) ?? NSImage()
+        img.size = NSSize(width: 16, height: 16)
+        menuIcons.setObject(img, forKey: key)
+        return img
+    }
+}
+
+/// Quick Look thumbnails (images, PDFs, video, fonts, documents…), cached
+/// by path + size + modification date.
+final class ThumbnailLoader: @unchecked Sendable {
+    static let shared = ThumbnailLoader()
+    private let cache = NSCache<NSString, NSImage>()
+
+    init() { cache.countLimit = 2000 }
+
+    private func key(_ url: URL, _ size: CGFloat) -> NSString {
+        let mod = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?
+            .timeIntervalSince1970 ?? 0
+        return "\(url.path)|\(Int(size))|\(Int(mod))" as NSString
+    }
+
+    func cached(for url: URL, size: CGFloat) -> NSImage? {
+        cache.object(forKey: key(url, size))
+    }
+
+    func thumbnail(for url: URL, size: CGFloat, scale: CGFloat = 2) async -> NSImage? {
+        let k = key(url, size)
+        if let img = cache.object(forKey: k) { return img }
+        let request = QLThumbnailGenerator.Request(
+            fileAt: url,
+            size: CGSize(width: size, height: size),
+            scale: scale,
+            representationTypes: .all
+        )
+        guard let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) else {
+            return nil
+        }
+        let img = rep.nsImage
+        cache.setObject(img, forKey: k)
+        return img
+    }
+}
+
+/// Shows a Quick Look thumbnail, falling back to the file's icon while
+/// loading or when no preview exists. Fills whatever frame it's given.
+struct ThumbnailView: View {
+    let url: URL
+    /// Pixel size requested from Quick Look (points; scaled for Retina).
+    let size: CGFloat
+    var framed = false
+
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .shadow(color: framed ? .black.opacity(0.18) : .clear, radius: 2, y: 1)
+            } else {
+                Image(nsImage: IconCache.shared.icon(for: url))
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            }
+        }
+        .task(id: "\(url.path)|\(size)") {
+            if let hit = ThumbnailLoader.shared.cached(for: url, size: size) {
+                image = hit
+                return
+            }
+            image = nil
+            image = await ThumbnailLoader.shared.thumbnail(for: url, size: size)
+        }
+    }
+}
+
+/// Small static icon used in the list view.
+struct FileIcon: View {
+    let url: URL
+    var body: some View {
+        Image(nsImage: IconCache.shared.icon(for: url))
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+    }
+}

@@ -1,0 +1,98 @@
+# Architecture
+
+## Source layout
+
+```
+Package.swift                 SwiftPM manifest (macOS 26, Swift 5 mode)
+Resources/Info.plist          Bundle metadata + privacy usage strings
+scripts/
+  build-app.sh                Builds and signs build/LemonFile.app
+  make-icon.swift             Draws the app icon (lemon folder on Mediterranean blue)
+  screenshots.sh              Regenerates the README screenshots (window-only captures)
+  make-demo-images.swift      Sample "photos" for the screenshot demo folder
+Sources/LemonFile/
+  LemonFileApp.swift          @main App: WindowGroup(for: URL), hidden titlebar, Settings, commands
+  DemoMode.swift              Debug-only screenshot mode (demo folder, hides personal sidebar data)
+  Model/
+    FileItem.swift            One directory entry + URL.normalized helper
+    BrowserModel.swift        Per-window state: location, history, listing, selection, file ops
+    DirectoryWatcher.swift    kqueue watcher that reloads on changes
+    AppCatalog.swift          Finds and launches terminals, editors and "Open With" apps
+    Places.swift              Sidebar Places, Bookmarks (persisted), VolumeMonitor
+    Thumbnails.swift          IconCache, ThumbnailLoader (Quick Look), ThumbnailView, FileIcon
+  Views/
+    ContentView.swift         Window layout, error alert, FileArea (picks the view mode)
+    HeaderBar.swift           Custom GNOME-style header bar (replaces the titlebar) + HeaderButton
+    WindowChrome.swift        One-time AppKit window setup: 52pt transparent titlebar
+    PathBar.swift             Breadcrumb path bar with an editable location field
+    InlineRenameField.swift   AppKit NSTextField for in-place rename (focus + selected range)
+    SidebarView.swift         Places / Bookmarks / Devices (custom Finder-style rows)
+    FileListView.swift        Table (details view)
+    FileGridView.swift        Thumbnail grid
+    GalleryView.swift         Large preview + filmstrip
+    FileContextMenu.swift     Shared right-click menu + OpenWithMenu
+    StatusBar.swift           Item counts, free space, zoom slider
+    Commands.swift            Menu bar commands and keyboard shortcuts
+    SettingsView.swift        Default terminal and editor pickers
+```
+
+## Data flow
+
+```
+          WindowGroup(for: URL)
+                  │  (one per window)
+                  ▼
+   ContentView ── @StateObject BrowserModel ──► .focusedSceneObject
+     │                    ▲     │                       │
+     │ passes model       │     │ load()                ▼
+     ▼                    │     ▼               FileCommands (@FocusedObject)
+ Sidebar / HeaderBar /    │  Task.detached → FileItem.contents(of:)
+ List / Grid / Gallery /  │     │
+ StatusBar                │     ▼
+     │ user actions ──────┘  items ─► displayItems (filter → sort → folders first)
+     │                                  ▲
+     └─ DirectoryWatcher ── change ─────┘ reload(keepSelection)
+```
+
+- **`BrowserModel`** (`@MainActor ObservableObject`) is the only source of truth for a window. Views get it as `@ObservedObject` and never keep their own copy of the listing.
+- **Each window has its own model.** `WindowGroup(for: URL.self)` lets *Open in New Window* call `openWindow(value: url)`. ⌘N opens Home.
+- **Menu commands** reach the frontmost window's model through `.focusedSceneObject(model)` in the view and `@FocusedObject var model` in `FileCommands`.
+- **Shared singletons** hold data that isn't tied to a window: `AppCatalog.shared`, `Bookmarks.shared`, `VolumeMonitor.shared`, `IconCache.shared` and `ThumbnailLoader.shared`.
+
+## Key decisions
+
+### URL normalisation
+The same folder can come back from different APIs as different URLs: with or without a trailing slash, with `..`, or as a `file://` reference. `URL.normalized` (in `FileItem.swift`) turns every URL into a standardised, slash-free URL. All URLs stored in the model, selection, history, bookmarks and sidebar tags are normalised, so `==` works as expected.
+
+### Listing
+`FileItem.contents(of:showHidden:)` reads all metadata in one `contentsOfDirectory(includingPropertiesForKeys:)` call, off the main thread. A load is dropped if the user has navigated elsewhere before it finishes (the `url == currentURL` check). Symlinks to folders count as folders. Packages such as `.app` are directories, but `isFolder` is false for them, so they open instead of being navigated into.
+
+### Sorting
+The `Table` binds `sortOrder: [KeyPathComparator<FileItem>]`. The grid and gallery reuse the same order. `displayItems` sorts, then splits the result into folders followed by files. Size sorting uses `sortSize`, which is -1 for folders.
+
+### Selection
+Selection is a `Set<URL>` on the model, used by all three views. The list's `Table` manages it natively. The grid and gallery call `model.click(_:in:)`, which reads `NSEvent.modifierFlags` to handle ⌘-click toggling and ⇧-click ranges. Right-clicking uses `contextTargets(for:)`: the whole selection if the clicked item is part of it, otherwise only that item. Building the menu doesn't change the selection.
+
+### Thumbnails
+`ThumbnailLoader` wraps `QLThumbnailGenerator.generateBestRepresentation`, so anything Quick Look can preview gets a real thumbnail. Results go in an `NSCache` keyed by path, size and modification time, so edited files don't show stale previews. `ThumbnailView` shows the file's icon until the thumbnail arrives, and it reloads through `.task(id:)` when the URL or size changes. The list view uses plain `NSWorkspace` icons (`FileIcon`) to keep scrolling fast.
+
+### Context menus
+`FileContextMenu` is a single view used by every mode. In the list it's attached with `.contextMenu(forSelectionType:primaryAction:)`, which also handles double-click. In the grid and gallery it's attached per cell. An empty `items` array means the menu is for the folder background. `OpenWithMenu` gets its app list from `AppCatalog.handlers(for:)`, which caches by content type so redrawing menus doesn't query LaunchServices over and over.
+
+### File operations
+Copy, move, duplicate and paste run in a `Task.detached` and choose clash-free names with `uniqueURL(named:in:copySuffix:)`, giving `name 2` or `name copy 2`. Delete uses `trashItem`, so it can be undone from the Trash. Drag-and-drop goes through `drop(_:into:move:)`. It skips items already in the destination folder, so dragging a file around its own folder does nothing instead of duplicating it. It also refuses to drop a folder into itself or one of its subfolders. *Cut* only remembers the URLs it cut. A paste whose pasteboard contents match those URLs exactly becomes a move.
+
+### Sidebar
+The sidebar uses a `ScrollView` of custom `SidebarRow`s, not `List(selection:)`, because the system list selection draws a solid accent fill. A row is selected when its URL equals `model.currentURL`. The `NavigationSplitView` sidebar column still provides the glass background. One side effect: you can't move through the sidebar with arrow keys, and bookmarks can't be dragged to reorder.
+
+### Header bar (no NSToolbar)
+An earlier version put the header controls in a SwiftUI `.toolbar`. NSToolbar lays items out at their ideal width and doesn't stretch or shrink SwiftUI-hosted items. A narrow window therefore sent items into a » overflow menu, and the workarounds (resetting item priorities, feeding measured widths back into the toolbar) were glitchy. We measured that even a single flexible toolbar item stayed at about 210–330pt instead of filling the bar. So the toolbar was dropped:
+
+- **`FilesApp`** uses `.windowStyle(.hiddenTitleBar)`, and SwiftUI adds no toolbar items. The sidebar toggle is removed with `.toolbar(removing: .sidebarToggle)` and replaced by our own button, which drives `NavigationSplitView(columnVisibility:)`.
+- **`WindowChrome`** runs once per window. It gives the window an *empty* unified `NSToolbar` with a transparent titlebar and `fullSizeContentView`. The only purpose is a 52pt titlebar, which centres the traffic lights at y=26, the same as the header. Measured: the traffic lights are centred at 26, the header spans y 0–52, and AppKit hit-testing in the titlebar area returns the SwiftUI hosting view, so header buttons get clicks.
+- **`HeaderBar`** is a plain SwiftUI `HStack` in a top `safeAreaInset` of the file area. The file area uses `.ignoresSafeArea(.container, edges: .top)`, so the bar reaches the top of the window. The path bar has `maxWidth: .infinity` and uses `ViewThatFits` to drop leading folders. Below `HeaderBar.compactWidth` (520pt), the view-mode buttons move into the ⋯ menu. That switch depends on the bar's width, which comes from the window, so it can't feed back into the layout.
+- **Window dragging** uses `WindowDragGesture()` on the bar's background, and double-clicking it calls `zoom`. When the sidebar is hidden, the bar adds `ContentView.trafficLightsWidth` (70pt) of leading inset to clear the traffic lights.
+- **Search** is `model.isSearching`: the path bar is replaced by a search field. `beginSearch()` and `endSearch()` handle it, and ⌘F is wired up in `FileCommands`.
+
+### Inline rename
+`model.renameTarget` holds the item being renamed, and each view swaps that item's name label for `InlineRenameField`. That field is an `NSViewRepresentable` around `NSTextField`, because SwiftUI's `TextField` can't reliably take focus or set a selected range inside a `Table` cell. On appearing, it makes itself first responder and selects the name up to the extension (the whole name for folders). Return commits (`insertNewline`), Esc cancels (`cancelOperation`), and losing focus commits. A `finished` flag stops Return and end-of-editing from committing twice. A probe verified this end to end: `untitled.txt` was selected as `{0, 8}`, typing plus Return gave `notes.txt`, a folder was selected whole, and Esc cancelled.
