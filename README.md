@@ -19,8 +19,15 @@ A minimal SwiftUI file explorer for macOS 26. It has a **GNOME Files–style hea
 - **Open in Terminal:** finds the terminals you have installed (Ghostty, iTerm2, Warp, kitty, Alacritty, WezTerm, Terminal…) and opens them in that folder.
 - **Open in your editor:** VS Code, Zed, Cursor, Sublime, JetBrains IDEs and more are found automatically. **Open With ▸** lists every app that can open the file.
 - **GNOME-style header bar:** a clickable path bar (⌘L to type a path), with search that replaces the path bar (⌘F). It never overflows when the window is small.
+- **Built-in text editor:** right-click a text file → **Edit** (⌘E) to edit it in a pane at the bottom or on the right, with syntax highlighting for JSON, Markdown, Swift, Rust, JS/TS, Python and more. Nothing is saved until you press **Save** (⌘S). Text files also open in the editor in gallery view.
 - **Properties (⌘I):** size and folder totals, dates, permissions, and *all* the metadata: Spotlight, EXIF/GPS and extended attributes.
 - **Finder-style touches:** inline rename (F2), a soft sidebar with bookmarks and drives, cut/copy/paste of files, drag and drop, and live updates when files change.
+
+### Built-in text editor
+
+<p align="center">
+  <img src="docs/screenshots/editor.png" alt="LemonFile's built-in text editor showing a JSON file with syntax highlighting below the file list" width="860">
+</p>
 
 ## Install
 
