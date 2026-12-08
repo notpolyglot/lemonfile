@@ -51,5 +51,5 @@ LemonFile is part of a little collection of minimal, slightly goofy macOS apps.
 | App | What it is | |
 |---|---|---|
 | **🍋 LemonFile** | A minimal file explorer for macOS | **you are here** |
-| 🍋 LemonSmartNotes | Smart notes app | coming soon |
-| 🍋 LemonShift | Blue light filter | coming soon |
+| [🍋 LemonSmartNotes](https://github.com/notpolyglot/lemonsmartnotes) | Menu-bar notes with next-morning reminders | |
+| [🍋 LemonShift](https://github.com/notpolyglot/lemonshift) | Blue light filter | |
