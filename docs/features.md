@@ -32,7 +32,7 @@
 
 | Mode | Description |
 |---|---|
-| **List** | A details table with Name, Date modified, Type and Size columns, with **striped rows** that keep the same size in every folder (the scroll bar floats over them). Click a header to sort; folders always come first. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. Built on AppKit's `NSTableView`, so opening even very large folders (10,000+ files) is near-instant. |
+| **List** | A details table with Name, Date modified, Type and Size columns, with **striped rows** that keep the same size in every folder (the scroll bar floats over them). Click a header to sort; folders always come first. Columns resize with the window and keep their proportions; drag a divider to change them. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. Built on AppKit's `NSTableView`, so opening even very large folders (10,000+ files) is near-instant. |
 | **Grid** | Icons with live **Quick Look thumbnails** for images, PDFs, videos, fonts and more. Change the size with ⌘= / ⌘- or the status bar slider (32–256 pt). ⌘-click to toggle, ⇧-click for a range. |
 | **Gallery** | A large preview of the selected file, with a Finder-style filmstrip underneath (a plain row of thumbnails; the selected one has a soft grey frame). The file name only appears while renaming (F2). ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. **Text files open in a built-in mini editor** (see below). |
 
@@ -58,7 +58,7 @@ In gallery view, text files (plain text, Markdown, code, JSON/YAML/config and si
 - **Nothing is saved until you say so.** Click **Save** or press **⌘S** (File → Save). While you have unsaved edits, a bar shows *Unsaved changes* with **Revert** (reload from disk) and **Save**. Undoing back to the original clears it. This is deliberate, so a stray keystroke never changes a file.
 - **Leaving with unsaved edits asks first:** switching to another file or closing the window prompts *Save* / *Don't Save*. Quitting shows one prompt for all unsaved files (*Save All* / *Don't Save* / *Cancel*).
 - **Syntax highlighting** (Xcode-style colours, light and dark) for JSON, Markdown, YAML, TOML/INI/.env, HTML/XML/plist, CSS, Swift, Rust, JavaScript/TypeScript, Python, Go, C/C++/Objective-C, Java/Kotlin, shell, SQL, Ruby/PHP/Lua, plus .gitignore, Dockerfile and Makefile. Plain `.txt` stays plain. Files over 400 KB are editable but not highlighted, which keeps typing smooth.
-- **No line wrapping:** long lines stay on one line and the editor scrolls sideways, like a code editor.
+- **No line wrapping:** long lines stay on one line and the editor scrolls sideways, like a code editor. Files always open at the top-left with the cursor at the start.
 - **Editing:** monospaced text with undo/redo and ⌘F find. Smart quotes, dashes and autocorrect are off, so code and Markdown stay exactly as typed.
 - **Esc** leaves the editor, so ← / → move through files again. While you're typing, arrows and Return stay in the editor.
 - **Keeps the file intact:** saves in place, so tags, creation date and file identity are kept, in the file's original text encoding. If an edit adds characters that encoding can't store (for example an emoji in a Latin-1 file), the file is saved as UTF-8 and the badge says *Saved as UTF-8*.

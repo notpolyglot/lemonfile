@@ -339,7 +339,16 @@ struct EditorTextView: NSViewRepresentable {
         tv.string = editor.text
         context.coordinator.highlight(tv)
         tv.undoManager?.removeAllActions()
-        tv.scrollToBeginningOfDocument(nil)
+        // Start at the top-left with the cursor at the start. Setting
+        // `string` leaves the cursor at the end, and keeping it visible
+        // scrolled sideways towards the end of the last line (measured: a
+        // file with a long last line opened 19 pt to the right).
+        // `scrollToBeginningOfDocument` only fixes the vertical position, and
+        // runs before the text view has its final width, so scroll to the
+        // origin again after layout.
+        tv.setSelectedRange(NSRange(location: 0, length: 0))
+        tv.scroll(.zero)
+        DispatchQueue.main.async { [weak tv] in tv?.scroll(.zero) }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

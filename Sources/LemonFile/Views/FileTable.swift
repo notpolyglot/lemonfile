@@ -37,6 +37,9 @@ struct FileTable: NSViewRepresentable {
         table.allowsColumnReordering = false
         table.allowsTypeSelect = false          // KeyboardController does type-to-select
         table.focusRingType = .none
+        // AppKit fits the total width (last column absorbs the change), then
+        // FileTableView.setFrameSize re-splits it so every column keeps its
+        // share. See there.
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
@@ -69,7 +72,12 @@ struct FileTable: NSViewRepresentable {
 
         context.coordinator.table = table
         context.coordinator.update(items: items, model: model, openWindow: openWindow)
-        DispatchQueue.main.async { table.sizeLastColumnToFit() }
+        // Shares from the saved widths (or the defaults), then fit them.
+        table.recordColumnShares()
+        DispatchQueue.main.async {
+            table.sizeLastColumnToFit()
+            table.fitColumnsToShares()
+        }
         return scroll
     }
 
@@ -281,6 +289,12 @@ struct FileTable: NSViewRepresentable {
 
         // MARK: Selection & opening
 
+        /// Dragging a column divider sets new proportions for window resizes.
+        func tableViewColumnDidResize(_ notification: Notification) {
+            guard let table, let header = table.headerView, header.resizedColumn >= 0 else { return }
+            table.recordColumnShares()
+        }
+
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !syncing, let table else { return }
             let ids = Set(table.selectedRowIndexes.compactMap { $0 < items.count ? items[$0].id : nil })
@@ -368,6 +382,71 @@ struct FileTable: NSViewRepresentable {
 /// NSTableView with the shared right-click menu.
 final class FileTableView: NSTableView {
     weak var coordinator: FileTable.Coordinator?
+
+    /// Columns follow the window width proportionally: each keeps its share
+    /// of the total (Name stays the widest), within its minimum width, and
+    /// together they fill the width exactly. AppKit's "uniform" style instead
+    /// adds the same number of points to every column (measured: Size grew to
+    /// 209 pt at 1400 pt while Date shrank to 85 pt at 800 pt).
+    ///
+    /// The shares are remembered rather than read at resize time, because
+    /// AppKit has already resized the columns (last column absorbing the
+    /// change) by the time the table's frame changes. They're set up from the
+    /// saved widths and updated when you drag a column divider.
+    var columnShares: [CGFloat] = []
+    private var fittingColumns = false
+
+    func recordColumnShares() {
+        guard !fittingColumns else { return }
+        let widths = tableColumns.map(\.width)
+        let total = widths.reduce(0, +)
+        guard total > 0 else { return }
+        columnShares = widths.map { $0 / total }
+    }
+
+    override func tile() {
+        super.tile()   // fits the total width (last column absorbs the change)
+        fitColumnsToShares()
+    }
+
+    /// Re-splits the current total column width by `columnShares`.
+    func fitColumnsToShares() {
+        let cols = tableColumns
+        guard !fittingColumns, cols.count > 1, columnShares.count == cols.count,
+              let visible = enclosingScrollView?.contentView.bounds.width, visible > 0 else { return }
+        // Width the columns should add up to: the visible width minus the
+        // table's side margins (inset style) and the spacing between columns.
+        // (Not the current total: when shrinking, AppKit can only take width
+        // from the last column, so the table stayed wider than the window.)
+        let first = rect(ofColumn: 0), last = rect(ofColumn: cols.count - 1)
+        let margins = first.minX + (frame.width - last.maxX)
+        let spacing = (last.maxX - first.minX) - cols.reduce(0) { $0 + $1.width }
+        let target = max(cols.reduce(0) { $0 + $1.minWidth }, (visible - margins - spacing).rounded(.down))
+        guard target > 0 else { return }
+        // Proportional widths; columns that would go below their minimum
+        // are pinned there and the rest share what's left.
+        var pinned = Set<Int>()
+        var result = columnShares.map { $0 * target }
+        for _ in 0..<cols.count {
+            let free = target - pinned.reduce(0) { $0 + cols[$1].minWidth }
+            let freeShare = cols.indices.filter { !pinned.contains($0) }.reduce(0) { $0 + columnShares[$1] }
+            guard freeShare > 0 else { break }
+            var changed = false
+            for i in cols.indices where !pinned.contains(i) {
+                let w = columnShares[i] / freeShare * free
+                if w < cols[i].minWidth { pinned.insert(i); changed = true }
+                result[i] = max(w, cols[i].minWidth)
+            }
+            if !changed { break }
+        }
+        for i in pinned { result[i] = cols[i].minWidth }
+        // Rounding: the last column takes the remainder so the total is exact.
+        var rounded = result.map { $0.rounded() }
+        rounded[rounded.count - 1] = max(cols[cols.count - 1].minWidth, target - rounded.dropLast().reduce(0, +))
+        fittingColumns = true
+        for (i, c) in cols.enumerated() where abs(c.width - rounded[i]) > 0.25 { c.width = rounded[i] }
+        fittingColumns = false
+    }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = row(at: convert(event.locationInWindow, from: nil))
