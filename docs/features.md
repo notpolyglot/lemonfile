@@ -22,7 +22,7 @@
   - **Recents** (on its own at the top): files you've opened in the last 30 days, newest first, from Spotlight.
   - **AirDrop** (under Recents): click to open the system AirDrop window, where you can see nearby devices and set who can find you. **Drop files on it** to send them with the AirDrop share sheet (it beeps if AirDrop isn't available, e.g. Wi-Fi or Bluetooth is off). Finder's built-in AirDrop page uses private APIs, so it can't be shown inside the app.
   - *Favourites*: starts as Home, Desktop, Documents, Downloads, Pictures, Music, Movies, Applications, and is fully customisable. **Add** a folder by dragging it onto the section (the *Favourites* heading or the space between favourites), right-clicking it → *Add to Favourites*, or right-clicking the *Favourites* header → *Add Folder…*. Right-click a favourite to **Move Up / Move Down** or **Remove** it. **Reset Favourites to Default…** (right-click the header or a favourite, or in Settings → General) brings back the original list after asking. Folders saved by the old *Bookmarks* section are added to the end of Favourites the first time this version runs.
-  - *Devices*: mounted volumes, with an eject button on removable drives.
+  - *Devices*: mounted volumes, with an eject button on removable drives. Ejecting happens in the background (the button shows a small spinner) and never freezes the app. Any window showing the drive goes back to Home first. If macOS can't eject it (for example a file is still open), an alert says why.
   - **Trash** (on its own at the bottom): right-click → *Empty Trash…*. Viewing the Trash needs Full Disk Access, which macOS protects.
   - Drop files onto any sidebar folder to move them there (onto Trash to trash them).
 - **Status bar:** a plain strip along the bottom of the file view. Shows item count, selection count and size, free space, and an icon-size slider in grid mode. If a folder takes a while to read (a network drive or a huge folder), a small spinner shows here. The file view itself never shows a loading spinner: the folder opens straight away and fills in.
@@ -37,6 +37,8 @@
 | **Gallery** | A large preview of the selected file, with a Finder-style filmstrip underneath (a plain row of thumbnails; the selected one has a soft grey frame). The file name only appears while renaming (F2). ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. **Text files open in a built-in mini editor** (see below). |
 
 Empty folders (and searches with no matches) keep the same view, such as the striped list, just with no files in it. There's no separate "Folder Is Empty" screen.
+
+**Drag to select** works in every view mode, like Finder: drag from empty space and a grey rectangle follows the mouse. Everything it touches is selected as you drag. Hold ⌘ or ⇧ to add to the current selection; a plain click on empty space clears it. In the list, the selection rectangle scrolls the list when you reach the top or bottom edge; dragging from a file still drags the file out. In the gallery, every selected thumbnail in the filmstrip is highlighted.
 
 The view mode, hidden files setting and icon size are saved between launches.
 

@@ -143,6 +143,8 @@ final class VolumeMonitor: ObservableObject {
 
     static let shared = VolumeMonitor()
     @Published private(set) var volumes: [Volume] = []
+    /// Drives being ejected right now (their eject button shows a spinner).
+    @Published private(set) var ejecting: Set<URL> = []
 
     private init() {
         refresh()
@@ -168,8 +170,40 @@ final class VolumeMonitor: ObservableObject {
         }
     }
 
+    /// Ejects without blocking the UI. (`NSWorkspace.unmountAndEjectDevice`
+    /// is synchronous: it froze the app for the whole unmount, often a
+    /// second or more.) Windows showing the drive go Home first and pending
+    /// folder-size scans are dropped, so LemonFile itself doesn't keep the
+    /// drive busy. If macOS refuses (e.g. a file is open), it says why.
     func eject(_ volume: Volume) {
-        do { try NSWorkspace.shared.unmountAndEjectDevice(at: volume.url) }
-        catch { NSSound.beep() }
+        let url = volume.url
+        guard !ejecting.contains(url) else { return }
+        ejecting.insert(url)
+        let prefix = url.path.hasSuffix("/") ? url.path : url.path + "/"
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        for model in BrowserModel.all.allObjects
+        where model.currentURL == url || model.currentURL.path.hasPrefix(prefix) {
+            model.navigate(to: home)
+        }
+        FolderSizes.shared.cancelPending()
+        FileManager.default.unmountVolume(at: url, options: [.allPartitionsAndEjectDisk]) { error in
+            let message = error?.localizedDescription
+            Task { @MainActor in
+                let monitor = VolumeMonitor.shared
+                monitor.ejecting.remove(url)
+                monitor.refresh()
+                if let message {
+                    let alert = NSAlert()
+                    alert.messageText = "Couldn't eject “\(volume.name)”"
+                    alert.informativeText = message
+                    alert.alertStyle = .warning
+                    if let window = NSApp.keyWindow {
+                        alert.beginSheetModal(for: window)
+                    } else {
+                        alert.runModal()
+                    }
+                }
+            }
+        }
     }
 }

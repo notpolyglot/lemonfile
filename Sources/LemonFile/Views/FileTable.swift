@@ -361,6 +361,43 @@ final class FileTableView: NSTableView {
         return coordinator?.menu(forRow: row)
     }
 
+    /// Drag-to-select from empty space, like Finder: a rectangle follows the
+    /// mouse and every row it touches is selected (⌘/⇧ adds to the current
+    /// selection). Autoscrolls at the edges. A click on empty space without
+    /// dragging clears the selection. Mouse-downs on a row go to AppKit as
+    /// usual (select, ⌘/⇧-click, drag files out).
+    override func mouseDown(with event: NSEvent) {
+        let start = convert(event.locationInWindow, from: nil)
+        guard row(at: start) < 0, event.clickCount == 1, let window else {
+            super.mouseDown(with: event)
+            return
+        }
+        window.makeFirstResponder(self)
+        let mods = event.modifierFlags
+        let base: IndexSet = mods.contains(.command) || mods.contains(.shift) ? selectedRowIndexes : []
+        let box = MarqueeBoxView()
+        var dragging = false
+        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            if next.type == .leftMouseUp { break }
+            autoscroll(with: next)
+            let p = convert(next.locationInWindow, from: nil)
+            if !dragging {
+                guard hypot(p.x - start.x, p.y - start.y) > 3 else { continue }
+                dragging = true
+                addSubview(box)
+            }
+            let rect = NSRect(x: min(start.x, p.x), y: min(start.y, p.y),
+                              width: abs(p.x - start.x), height: abs(p.y - start.y))
+            box.frame = rect
+            var rows = base
+            let hit = self.rows(in: rect)
+            if hit.length > 0 { rows.formUnion(IndexSet(integersIn: hit.location..<(hit.location + hit.length))) }
+            if rows != selectedRowIndexes { selectRowIndexes(rows, byExtendingSelection: false) }
+        }
+        box.removeFromSuperview()
+        if !dragging, base.isEmpty, !selectedRowIndexes.isEmpty { deselectAll(nil) }
+    }
+
     /// The stripes below the last row are drawn by AppKit's private
     /// `NSTableBackgroundView`, which is moved and resized when the row count
     /// changes but not always repainted, leaving the old stripes one row out
@@ -371,6 +408,23 @@ final class FileTableView: NSTableView {
             view.needsDisplay = true
         }
     }
+}
+
+/// The drag-to-select rectangle in the list: translucent grey with a thin
+/// border, like Finder (and `MarqueeRectangle` in the grid).
+final class MarqueeBoxView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.borderWidth = 1
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.12).cgColor
+        layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.45).cgColor
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 // MARK: - Cells (plain AppKit, laid out by hand: no Auto Layout, no SwiftUI)

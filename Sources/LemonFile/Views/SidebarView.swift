@@ -77,7 +77,11 @@ struct SidebarView: View {
                 SidebarHeader("Devices")
                 ForEach(DemoMode.isOn ? Self.demoVolumes : volumes.volumes) { vol in
                     row(vol.name, symbol: vol.isInternal ? "internaldrive" : "externaldrive", url: vol.url) {
-                        if vol.isEjectable {
+                        if volumes.ejecting.contains(vol.url) {
+                            ProgressView()
+                                .controlSize(.small)
+                                .help("Ejecting \(vol.name)…")
+                        } else if vol.isEjectable {
                             Button { volumes.eject(vol) } label: { Image(systemName: "eject") }
                                 .buttonStyle(.borderless)
                                 .help("Eject \(vol.name)")

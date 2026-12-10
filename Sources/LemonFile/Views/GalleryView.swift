@@ -6,6 +6,8 @@ struct GalleryView: View {
     @ObservedObject var model: BrowserModel
     let items: [FileItem]
     @FocusState private var focused: Bool
+    @State private var marquee = MarqueeFrames()
+    @State private var stripWidth: CGFloat = 0
 
     private var current: FileItem? {
         items.first { model.selection.contains($0.id) } ?? items.first
@@ -92,14 +94,16 @@ struct GalleryView: View {
                 LazyHStack(spacing: 10) {
                     ForEach(items) { item in
                         let isCurrent = item.id == current?.id
-                        // Finder-style: plain thumbnails, the selected one in a
-                        // soft rounded grey frame.
+                        let isSelected = isCurrent || model.selection.contains(item.id)
+                        // Finder-style: plain thumbnails, the selected ones in a
+                        // soft rounded grey fill; the one on the stage also
+                        // gets a frame.
                         ThumbnailView(url: item.url, size: 160, framed: item.isImage)
                             .frame(width: 92, height: 92)
                             .padding(4)
                             .background(
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(isCurrent ? Color.primary.opacity(0.10) : .clear)
+                                    .fill(isSelected ? Color.primary.opacity(0.10) : .clear)
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -114,13 +118,19 @@ struct GalleryView: View {
                             .contextMenu { FileContextMenu(model: model, items: [item]) }
                             .onDrag { NSItemProvider(object: item.url as NSURL) }
                             .help(item.name)
+                            .marqueeItem(item.id, in: marquee, space: "filmstrip")
                             .id(item.id)
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
+                // Fill the strip so empty space beside the thumbnails is part
+                // of the drag-to-select area too.
+                .frame(minWidth: stripWidth, alignment: .leading)
+                .marqueeSelection(model: model, items: items, store: marquee, space: "filmstrip")
             }
             .frame(height: 116)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripWidth = $0 }
             .onChange(of: current?.id) { _, id in
                 guard let id else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }

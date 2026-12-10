@@ -8,6 +8,8 @@ struct FileGridView: View {
 
     private static let padding: CGFloat = 14
     private static let spacing: CGFloat = 6
+    @State private var marquee = MarqueeFrames()
+    @State private var viewportHeight: CGFloat = 0
 
     var body: some View {
         let size = model.iconSize
@@ -24,11 +26,17 @@ struct FileGridView: View {
                             .contextMenu { FileContextMenu(model: model, items: model.contextTargets(for: item)) }
                             .onDrag { NSItemProvider(object: item.url as NSURL) }
                             .modifier(FolderDropTarget(model: model, item: item))
+                            .marqueeItem(item.id, in: marquee, space: "grid")
                             .id(item.id)
                     }
                 }
                 .padding(Self.padding)
+                // Fill the visible height so empty space below the icons is
+                // part of the drag-to-select area too.
+                .frame(maxWidth: .infinity, minHeight: viewportHeight, alignment: .top)
+                .marqueeSelection(model: model, items: items, store: marquee, space: "grid")
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
             .onChange(of: model.selection) { _, sel in
                 // Keyboard navigation and type-to-select scroll into view.
                 if sel.count == 1, let id = sel.first {
