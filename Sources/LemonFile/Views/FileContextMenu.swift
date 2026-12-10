@@ -6,7 +6,11 @@ struct FileContextMenu: View {
     @ObservedObject var model: BrowserModel
     @ObservedObject private var catalog = AppCatalog.shared
     let items: [FileItem]
-    @Environment(\.openWindow) private var openWindow
+    /// Set when the menu is shown outside the SwiftUI hierarchy (the list's
+    /// AppKit table, via NSHostingMenu), where there's no scene environment.
+    var openWindowOverride: OpenWindowAction? = nil
+    @Environment(\.openWindow) private var environmentOpenWindow
+    private var openWindow: OpenWindowAction { openWindowOverride ?? environmentOpenWindow }
 
     var body: some View {
         if items.isEmpty { backgroundMenu } else { itemMenu }

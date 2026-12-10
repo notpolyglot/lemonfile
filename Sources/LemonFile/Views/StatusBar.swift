@@ -33,6 +33,12 @@ struct StatusBar: View {
             } else {
                 Text(summary)
             }
+            if model.isSlowListing {
+                // Slow folder still being read (the list fills in when done).
+                ProgressView()
+                    .controlSize(.mini)
+                    .help("Reading folder…")
+            }
             Spacer()
             if let free = model.freeSpace {
                 Text("\(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) free")

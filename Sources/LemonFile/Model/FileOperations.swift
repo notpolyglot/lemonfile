@@ -104,6 +104,7 @@ extension BrowserModel {
         change.created = [url]
         record(change, as: name)
         if let item = FileItem(url: url) {
+            itemsSortedBy = nil   // appended at the end: needs sorting
             items.append(item)
             selection = [item.id]
             beginRename(item)

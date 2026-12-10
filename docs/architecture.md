@@ -35,10 +35,11 @@ Sources/LemonFile/
     EditorPane.swift          EditableFileArea (files + editor split) and the EditorPane
     HeaderBar.swift           TitleStrip (drag strip with the title) + custom header bar below it + HeaderButton
     WindowChrome.swift        One-time AppKit window setup: transparent titlebar, sidebar width
-    PathBar.swift             Breadcrumb path bar with an editable location field
+    PathBar.swift             Breadcrumb path bar (CrumbLayout) with an editable location field
     InlineRenameField.swift   AppKit NSTextField for in-place rename (focus + selected range)
     SidebarView.swift         Recents / Favourites / Devices / Trash (custom Finder-style rows)
-    FileListView.swift        Table (details view)
+    FileListView.swift        List view wrapper + ScrollerPin
+    FileTable.swift           The list's table in plain AppKit (NSTableView, data source, cells)
     FileGridView.swift        Thumbnail grid
     GalleryView.swift         Large preview + Finder-style filmstrip
     TextEditorView.swift      Gallery mini text editor (TextFileEditor model + NSTextView wrapper)
@@ -82,11 +83,22 @@ The same folder can come back from different APIs as different URLs: with or wit
 ### Listing
 `FileItem.contents(of:showHidden:)` reads all metadata in one `contentsOfDirectory(includingPropertiesForKeys:)` call, off the main thread. A load is dropped if the user has navigated elsewhere before it finishes (the `url == currentURL` check). Symlinks to folders count as folders. Packages such as `.app` are directories, but `isFolder` is false for them, so they open instead of being navigated into. *Show Package Contents* calls `navigate(to:)` on the bundle directly.
 
-### Sorting
-The `Table` binds `sortOrder: [KeyPathComparator<FileItem>]`. The grid and gallery reuse the same order. `displayItems` sorts, then splits the result into folders followed by files. Size sorting uses `sortSize`, which is -1 for folders. On appear, `FileListView` finds the underlying `NSTableView` and sets `lastColumnOnlyAutoresizingStyle` + `sizeLastColumnToFit()`, so the Size column runs to the right edge. Otherwise the header shows a stray divider after Size with an empty strip beside it. It also forces **overlay scroll bars** on the table's `NSScrollView`. With a mouse connected macOS uses legacy scroll bars, which take 17pt but only appear in folders long enough to scroll. Measured: the visible width went 535 → 518pt, so the stripes changed width from folder to folder. With overlay scroll bars it stays 535pt either way. These settings are **pinned with KVO** (`ScrollerPin`). SwiftUI's `Table` re-applies its own scroll view settings on every update. Measured: selecting a row flipped `scrollerStyle` back to legacy, and `hasHorizontalScroller` came back on right after setup. AppKit also resets them when the system style changes. So setting them once, or on certain events, always lost and the bar flickered. `ScrollerPin` observes both properties and undoes any change synchronously, before drawing. It's attached to the scroll view as an associated object, so it lives exactly as long as the scroll view. The **horizontal** scroll bar is turned off (`hasHorizontalScroller = false`). The columns always fill the width, and with overlay style AppKit otherwise drew an empty, unscrollable grey bar along the bottom.
+### List view (AppKit table)
+The list is a plain AppKit `NSTableView` (`FileTable`, an `NSViewRepresentable`), not SwiftUI's `Table`. Profiling a folder switch showed SwiftUI's `Table` costing ~80 ms of main-thread work even for 400 rows: it diffed every row, built SwiftUI cells, measured each visible row's height and re-laid out the window. With `NSTableView` a folder switch is one `reloadData()`. AppKit asks only for the ~35 visible rows, and the cells (`NameCell`, `TextCell`) are plain AppKit views, laid out by hand and reused.
+
+- **Columns & sorting:** each column has a `sortDescriptorPrototype`. Clicking a header sets `model.sortOrder` (`KeyPathComparator`: name and type use `.localizedStandard`; size uses `sortSize`, which is -1 for folders). The table's sort indicator follows `model.sortOrder`. The grid and gallery use the same order. `lastColumnOnlyAutoresizingStyle` makes Size run to the right edge, and column widths and the sort direction are saved between launches (`autosaveName`; on launch the restored sort is passed to `model.sortOrder`).
+- **Selection** syncs both ways with `model.selection`. A `syncing` flag stops programmatic changes from writing back. A selection change from outside the table (type-to-select, reveal) scrolls it into view.
+- **Right-click** uses the same SwiftUI `FileContextMenu` as the grid and gallery, turned into an `NSMenu` by `NSHostingMenu`. There's no scene environment there, so `openWindow` is passed in (`openWindowOverride`).
+- **Drag & drop:** rows drag out as file URLs. Dropping onto a folder row drops into that folder (the row highlights). Dropping anywhere else retargets to the whole table and drops into the current folder. Both go through `model.drop`.
+- **Lazy extras:** the Size cell asks `FolderSizes` for a folder's size only when the cell is configured, so only on-screen rows ask. When a size arrives, only the visible Size cells reload. Git badges, rename state and the folder-sizes setting likewise reload just the affected cells.
+- **Fixed 24 pt rows** (`usesAutomaticRowHeights = false`).
+- **Icons** come from `IconCache.listIcon(for:)`: a 16 pt bitmap rendered once per path. The lazy IconServices images were re-rendered from a placeholder each time a cell showed them.
+- **Files scroll under the header bar:** `FileListView` reads the top safe-area inset with a `GeometryReader`, the table ignores the top safe area, and the inset becomes the scroll view's `contentInsets.top`.
+- **Overlay scroll bars** are pinned with KVO (`ScrollerPin`). With a mouse connected macOS uses legacy scroll bars, which take 17 pt but only appear in folders long enough to scroll. Measured: the visible width went 535 → 518 pt, so the stripes changed width from folder to folder. AppKit resets every scroll view when the system style changes, so `ScrollerPin` observes `scrollerStyle` and `hasHorizontalScroller` and undoes any change synchronously, before drawing. (SwiftUI's old `Table` also re-applied them on every update: selecting a row flipped the style back to legacy.) The **horizontal** scroll bar is off, because the columns always fill the width and AppKit otherwise drew an empty grey bar.
+- **Stripe seam:** the stripes below the last row are drawn by AppKit's private `NSTableBackgroundView`, which is moved and resized when the row count changes but not always repainted. Measured: its frame went 125 → 101 pt for 5 → 4 rows with `needsDisplay` still false, which left the old stripes one row out of step. When the row count changes parity, `redrawEmptyAreaStripes()` forces a redraw and sets `layerContentsRedrawPolicy = .duringViewResize`.
 
 ### Selection
-Selection is a `Set<URL>` on the model, used by all three views. The list's `Table` manages it natively. The grid and gallery call `model.click(_:in:)`, which reads `NSEvent.modifierFlags` to handle ⌘-click toggling and ⇧-click ranges. Right-clicking uses `contextTargets(for:)`: the whole selection if the clicked item is part of it, otherwise only that item. Building the menu doesn't change the selection.
+Selection is a `Set<URL>` on the model, used by all three views. The list's `NSTableView` syncs with it both ways (see above). The grid and gallery call `model.click(_:in:)`, which reads `NSEvent.modifierFlags` to handle ⌘-click toggling and ⇧-click ranges. Right-clicking uses `contextTargets(for:)`: the whole selection if the clicked item is part of it, otherwise only that item. Building the menu doesn't change the selection.
 
 ### Thumbnails
 `ThumbnailLoader` wraps `QLThumbnailGenerator.generateBestRepresentation`, so anything Quick Look can preview gets a real thumbnail. Results go in an `NSCache` keyed by path, size and modification time, so edited files don't show stale previews. `ThumbnailView` shows the file's icon until the thumbnail arrives, and it reloads through `.task(id:)` when the URL or size changes. The list view uses plain `NSWorkspace` icons (`FileIcon`) to keep scrolling fast.
@@ -111,7 +123,7 @@ An earlier version put the header controls in a SwiftUI `.toolbar`. NSToolbar la
 - **Search** is `model.isSearching`: the path bar is replaced by a search field. `beginSearch()` and `endSearch()` handle it, and ⌘F is wired up in `FileCommands`.
 
 ### Inline rename
-`model.renameTarget` holds the item being renamed, and each view swaps that item's name label for `InlineRenameField`. That field is an `NSViewRepresentable` around `NSTextField`, because SwiftUI's `TextField` can't reliably take focus or set a selected range inside a `Table` cell. On appearing, it makes itself first responder and selects the name up to the extension (the whole name for folders). Return commits (`insertNewline`), Esc cancels (`cancelOperation`), and losing focus commits. A `finished` flag stops Return and end-of-editing from committing twice. A probe verified this end to end: `untitled.txt` was selected as `{0, 8}`, typing plus Return gave `notes.txt`, a folder was selected whole, and Esc cancelled.
+`model.renameTarget` holds the item being renamed. The grid and gallery swap that item's name label for `InlineRenameField`, an `NSViewRepresentable` around `NSTextField` (SwiftUI's `TextField` can't reliably take focus or set a selected range). The list's `NameCell` puts the same kind of `NSTextField` over the name itself, with the same rules. On appearing, it makes itself first responder and selects the name up to the extension (the whole name for folders). Return commits (`insertNewline`), Esc cancels (`cancelOperation`), and losing focus commits. A `finished` flag stops Return and end-of-editing from committing twice. A probe verified this end to end: `untitled.txt` was selected as `{0, 8}`, typing plus Return gave `notes.txt`, a folder was selected whole, and Esc cancelled.
 
 ### Properties window
 `LemonFileApp` has two `WindowGroup`s that both take a `URL`: the browser (`WindowID.browser`) and Properties (`WindowID.properties`). Because their types match, every `openWindow` call names the ID. `PropertiesModel` collects everything when the window opens:
@@ -175,11 +187,24 @@ All of this was exercised by a probe in the real app:
 - tags, folder size, type-to-select, the quick-open search, and git badges (M, U, •)
 - Quick Look opened by a queued Space key
 
-### Loading speed (no flicker)
-Opening a folder should feel instant, and showing an empty view while a folder is still loading counts as a bug. Measured costs and what fixed them:
+### Loading speed (folder switches should be instant)
+Opening a folder should feel instant. There's never a spinner in the file view, and showing an empty view while a folder is still loading counts as a bug. Measured with a benchmark that opens folders inside the running app (release build) and records the time until the table shows every row, plus the longest main-thread freeze:
 
-- **No empty flash:** `navigate(to:)` doesn't clear `items`. The previous listing stays on screen until the new folder's items arrive (a few ms). There's no separate "Folder Is Empty" screen: an empty folder (or search with no matches) shows the normal view, such as the striped list, with no rows. A spinner (`isSlowLoading`) appears only if loading takes more than 250 ms, for example on network drives.
-- **Prefetched values:** `contentsOfDirectory(includingPropertiesForKeys:)` caches the requested values on the URLs it returns. `FileItem.init` reads from those URLs, then normalises. Normalising first threw the cache away and re-read every key from disk: 45 ms vs 0.2 ms for the home folder, and 21.6 vs 3.9 ms for 305 items. The display name comes from `.localizedNameKey` instead of a separate lookup.
-- **Free space off the main thread:** `volumeAvailableCapacityForImportantUsage` includes purgeable space and can take tens of milliseconds, so `updateFreeSpace(for:)` runs it in a detached task after the files are already showing.
-- **Cached display list:** `displayItems` is stored and recomputed only when `items`, `searchText` or `sortOrder` change, not on every SwiftUI redraw.
-- **Icons per type:** ordinary files share one `NSWorkspace.icon(for: UTType)` per content type. Folders, apps and files with a custom icon (the Finder-info flag) are still looked up per file.
+| Folder | Items | Before (click → rows / longest freeze) | After |
+|---|---|---|---|
+| node_modules | 407 | 164–179 ms / 86–100 ms | 49–60 ms / 36–48 ms |
+| /usr/bin | 924 | 196–206 ms / 148–160 ms | 66–73 ms / 36–43 ms |
+| PrivateFrameworks | 2,232 | 298–303 ms / 130–190 ms | 110–120 ms / 37–45 ms |
+| synthetic | 10,000 | ~1,000 ms / 284–304 ms | 117–121 ms / 30–37 ms |
+
+For large folders the remaining time is reading the folder off the main thread, so the UI stays responsive. What fixed it, in order of impact:
+
+- **AppKit table** instead of SwiftUI's `Table` (see *List view*).
+- **One UI update per navigation:** `navigate(to:history:select:)` reads the folder first, then changes history, path, rows, selection and search state in one synchronous commit. Before, there were 15–16 separate model changes per folder switch, spread over several run-loop turns, and each re-rendered the whole window. Writes that don't change a value are skipped. If reading takes longer than `commitDeadline` (100 ms), the switch happens anyway with an empty list that fills in when the files arrive, and the status bar shows a small spinner in its corner (`isSlowListing`).
+- **Most important data first:** the listing reads only cheap keys (`FileItem.fastKeys`). On 10,000 files, three keys cost most of the time and aren't needed for the first frame: `localizedName` (+205 ms), `localizedTypeDescription` (+186 ms) and `tagNames` (+89 ms). Display names and tags are read afterwards by `FileItem.details(for:)`, off the main thread. Usually nothing differs, so that causes no extra update. Then come git status and free space. Folder sizes are requested only by visible rows.
+- **Type column from a cache:** `TypeNames` reads the real `localizedTypeDescriptionKey` for the first file of each content type and reuses it, so it's Finder's wording ("JSON Document", "Swift Source") at a fraction of the cost. Checked against 13,642 files: every label matched (volumes are special-cased as "Volume").
+- **No URL normalising per file:** a listing entry is `dir.appendingPathComponent(name)`. That's identical to `normalized` for a normalised `dir`, with 0 mismatches across 13,642 files, and saves 76 ms per 10,000.
+- **Sorting off the main thread:** `BrowserModel.listing(of:showHidden:order:)` returns items already in display order. `updateDisplayItems` only sorts when the sort order changes or items were changed in place (`itemsSortedBy`). Sorting 10,000 names with the locale-aware comparison took ~150 ms on the main thread.
+- **Path bar layout:** `CrumbLayout` (a custom `Layout`) replaced a `ViewThatFits` with six candidate rows. SwiftUI measured all six on every update, and each rebuilt its buttons and drop targets on every folder change. Crumbs are identified by URL, so the parents' views are reused when going into a subfolder.
+- **Free space off the main thread:** `volumeAvailableCapacityForImportantUsage` includes purgeable space and can take tens of milliseconds, so it runs in a detached task after the files are showing.
+- **Icons:** ordinary files share one `NSWorkspace.icon(for: UTType)` per content type. The list caches a ready-made 16 pt bitmap per path.

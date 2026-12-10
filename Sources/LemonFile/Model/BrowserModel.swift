@@ -20,7 +20,7 @@ final class BrowserModel: ObservableObject {
     }
 
     /// Sidebar "Recents": a virtual location filled from Spotlight.
-    static let recentsURL = URL(fileURLWithPath: "/.lemonfile-recents")
+    nonisolated static let recentsURL = URL(fileURLWithPath: "/.lemonfile-recents")
     /// Archive types macOS can't open natively; double-click extracts them.
     nonisolated static let extractsOnOpen: Set<String> = ["rar", "7z"]
     static let trashURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash").normalized
@@ -31,9 +31,11 @@ final class BrowserModel: ObservableObject {
     /// Filtered + sorted listing, folders first (cached; recomputed only when
     /// the items, search or sort order change, not on every redraw).
     @Published private(set) var displayItems: [FileItem] = []
-    /// True while a folder is loading for longer than a moment (shows a spinner).
-    @Published private(set) var isSlowLoading = false
     @Published private(set) var loadError: String?
+    /// A folder is taking longer than `commitDeadline` to read (network
+    /// drives, huge folders): the status bar shows a small spinner in its
+    /// corner. Never a spinner in the file view itself.
+    @Published private(set) var isSlowListing = false
     @Published private(set) var isLoaded = false
     @Published private(set) var freeSpace: Int64?
     @Published private(set) var backStack: [URL] = []
@@ -88,6 +90,9 @@ final class BrowserModel: ObservableObject {
 
     private let watcher = DirectoryWatcher()
     private var loadTask: Task<Void, Never>?
+    private var detailsTask: Task<Void, Never>?
+    /// Phase-2 details (localized names, tags) for the current folder.
+    private var detailsByURL: [URL: FileItem.Details] = [:]
     private var gitTask: Task<Void, Never>?
     /// URLs placed on the pasteboard by "Cut"; a paste of exactly these moves instead of copies.
     static var cutURLs: [URL] = []
@@ -126,11 +131,30 @@ final class BrowserModel: ObservableObject {
         if !searchText.isEmpty {
             list = list.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
         }
-        if !isRecents {
-            list.sort(using: sortOrder)
-            list = list.filter(\.isFolder) + list.filter { !$0.isFolder }
+        // Listings arrive already sorted (done off the main thread, see
+        // `displayOrder`); only re-sort here when the sort order changes or
+        // items were edited in place. Sorting 10,000 names with the
+        // locale-aware comparison took ~150 ms on the main thread.
+        if !isRecents, itemsSortedBy != sortOrder {
+            list = Self.displayOrder(list, by: sortOrder)
         }
         if list != displayItems { displayItems = list }
+    }
+
+    /// The sort order `items` is already in, if any. Set to nil before
+    /// changing `items` in a way that may break the order (e.g. appending).
+    var itemsSortedBy: [KeyPathComparator<FileItem>]?
+
+    /// Sorted by `order`, folders first. Runs off the main thread for listings.
+    nonisolated static func displayOrder(_ list: [FileItem], by order: [KeyPathComparator<FileItem>]) -> [FileItem] {
+        let sorted = list.sorted(using: order)
+        return sorted.filter(\.isFolder) + sorted.filter { !$0.isFolder }
+    }
+
+    /// Reads a folder and puts it in display order, off the main thread.
+    nonisolated static func listing(of url: URL, showHidden: Bool, order: [KeyPathComparator<FileItem>]) throws -> [FileItem] {
+        if url == recentsURL { return Recents.items() }
+        return displayOrder(try FileItem.contents(of: url, showHidden: showHidden), by: order)
     }
 
     var selectedItems: [FileItem] { items.filter { selection.contains($0.id) } }
@@ -145,23 +169,84 @@ final class BrowserModel: ObservableObject {
 
     // MARK: Navigation
 
-    func navigate(to url: URL, recordHistory: Bool = true) {
+    /// How a navigation changes the back/forward history.
+    enum History { case push, back, forward, none }
+
+    /// Opens a folder. **One UI update per navigation:** the folder is read
+    /// first (cheap keys only, a few ms), then the path, rows, selection,
+    /// history and search state all change together in a single commit.
+    /// Measured before: 15–16 model changes per folder switch, spread over
+    /// several run-loop turns, and every one re-rendered the whole window.
+    /// If reading takes longer than `commitDeadline` (network drives), the
+    /// switch happens anyway with an empty list that fills in when the files
+    /// arrive. There's never a spinner.
+    func navigate(to url: URL, recordHistory: Bool = true, select: Set<URL> = []) {
+        navigate(to: url, history: recordHistory ? .push : .none, select: select)
+    }
+
+    static let commitDeadline: Duration = .milliseconds(100)
+
+    func navigate(to url: URL, history: History, select: Set<URL> = []) {
         let url = url.normalized
-        guard url != currentURL else { return }
-        if recordHistory {
-            backStack.append(currentURL)
-            forwardStack.removeAll()
+        guard url != currentURL else {
+            if !select.isEmpty, selection != select { selection = select }
+            return
         }
-        currentURL = url
-        selection = []
-        // Don't clear the list here: the old one stays until the new folder's
-        // items arrive (a few ms), so there's never an "empty folder" flash.
-        isLoaded = false
-        gitBadges = [:]
-        endSearch()
-        isEditingLocation = false
+        let from = currentURL
+        let hidden = showHidden
+        let order = sortOrder
+        loadTask?.cancel()
+        detailsTask?.cancel()
         FolderSizes.shared.cancelPending()
-        load()
+
+        var committed = false
+        // Everything the user sees change, in one synchronous block, so
+        // SwiftUI renders it as one update.
+        func commit(_ result: Result<[FileItem], Error>?) {
+            if !committed {
+                committed = true
+                switch history {
+                case .push:
+                    backStack.append(from)
+                    if !forwardStack.isEmpty { forwardStack.removeAll() }
+                case .back:
+                    if backStack.last == url { backStack.removeLast() }
+                    forwardStack.append(from)
+                case .forward:
+                    if forwardStack.last == url { forwardStack.removeLast() }
+                    backStack.append(from)
+                case .none:
+                    break
+                }
+                currentURL = url
+                if isSearching || !searchText.isEmpty { endSearch() }
+                if isEditingLocation { isEditingLocation = false }
+                if !gitBadges.isEmpty { gitBadges = [:] }
+                if selection != select { selection = select }
+            }
+            if let result {
+                apply(result, sortedBy: order)
+            } else {
+                if !items.isEmpty { items = [] }
+                isSlowListing = true
+            }
+        }
+
+        loadTask = Task { [weak self] in
+            // Fallback for slow folders: switch with an empty list after the
+            // deadline instead of leaving the old folder up (no spinner).
+            let deadline = Task { @MainActor in
+                try? await Task.sleep(for: Self.commitDeadline)
+                if !Task.isCancelled, self != nil { commit(nil) }
+            }
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try Self.listing(of: url, showHidden: hidden, order: order) }
+            }.value
+            deadline.cancel()
+            guard let self, !Task.isCancelled else { return }
+            commit(result)
+            self.afterLoad(url)
+        }
     }
 
     var canGoBack: Bool { !backStack.isEmpty }
@@ -169,30 +254,23 @@ final class BrowserModel: ObservableObject {
     var canGoUp: Bool { currentURL.path != "/" && !isVirtual }
 
     func goBack() {
-        guard let prev = backStack.popLast() else { return }
-        forwardStack.append(currentURL)
-        let from = currentURL
-        navigate(to: prev, recordHistory: false)
-        selection = [from]
+        guard let prev = backStack.last else { return }
+        navigate(to: prev, history: .back, select: [currentURL])
     }
 
     func goForward() {
-        guard let next = forwardStack.popLast() else { return }
-        backStack.append(currentURL)
-        navigate(to: next, recordHistory: false)
+        guard let next = forwardStack.last else { return }
+        navigate(to: next, history: .forward)
     }
 
     func goUp() {
         guard canGoUp else { return }
-        let child = currentURL
-        navigate(to: currentURL.deletingLastPathComponent())
-        selection = [child]
+        navigate(to: currentURL.deletingLastPathComponent(), select: [currentURL])
     }
 
     /// Opens the folder containing `url` and selects it.
     func reveal(_ url: URL) {
-        navigate(to: url.deletingLastPathComponent())
-        selection = [url.normalized]
+        navigate(to: url.deletingLastPathComponent(), select: [url.normalized])
     }
 
     /// Handles text typed into the location bar. Accepts `~`, absolute paths,
@@ -276,45 +354,81 @@ final class BrowserModel: ObservableObject {
 
     func reload() { load(keepSelection: true) }
 
+    /// Re-reads the current folder in place (file changes, Show Hidden Files).
     private func load(keepSelection: Bool = false) {
         let url = currentURL
         let hidden = showHidden
-        let recents = isRecents
+        let order = sortOrder
         loadTask?.cancel()
-        let started = isLoaded
         loadTask = Task { [weak self] in
-            // Only show a spinner if loading is genuinely slow (network drives…).
-            let spinner = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(250))
-                if !Task.isCancelled, !started { self?.isSlowLoading = true }
-            }
             let result = await Task.detached(priority: .userInitiated) {
-                Result { recents ? Recents.items() : try FileItem.contents(of: url, showHidden: hidden) }
+                Result { try Self.listing(of: url, showHidden: hidden, order: order) }
             }.value
-            spinner.cancel()
             guard let self, !Task.isCancelled, url == self.currentURL else { return }
-            self.isSlowLoading = false
-            switch result {
-            case .success(let list):
-                self.items = list
-                self.loadError = nil
-            case .failure(let error):
-                self.items = []
-                self.loadError = error.localizedDescription
-            }
+            self.apply(result, sortedBy: order)
             if keepSelection {
-                let present = Set(self.items.map(\.id))
-                self.selection = self.selection.intersection(present)
+                let kept = self.selection.intersection(Set(self.items.map(\.id)))
+                if kept != self.selection { self.selection = kept }
             }
-            self.isLoaded = true
-            if recents {
-                self.freeSpace = nil
-                self.watcher.stop()
-            } else {
-                self.watcher.watch(url) { [weak self] in self?.reload() }
-                self.updateFreeSpace(for: url)
+            self.afterLoad(url)
+        }
+    }
+
+    /// Puts a listing on screen, keeping the background details pass's names
+    /// and tags for files that are still there (so a reload doesn't flicker).
+    private func apply(_ result: Result<[FileItem], Error>, sortedBy order: [KeyPathComparator<FileItem>]? = nil) {
+        switch result {
+        case .success(var list):
+            var sortedBy = order
+            if !detailsByURL.isEmpty {
+                list = list.map { item in detailsByURL[item.url].map(item.applying) ?? item }
+                sortedBy = nil   // localized names can change the order
             }
-            self.refreshGit()
+            if list != items {
+                itemsSortedBy = sortedBy
+                items = list
+            }
+            if loadError != nil { loadError = nil }
+        case .failure(let error):
+            if !items.isEmpty { items = [] }
+            let message = error.localizedDescription
+            if loadError != message { loadError = message }
+        }
+        if !isLoaded { isLoaded = true }
+        if isSlowListing { isSlowListing = false }
+    }
+
+    /// Lower-priority work after the folder is on screen, in order of
+    /// importance: localized names + tags, then git status, then free space.
+    /// (Folder sizes are requested by the rows themselves, for visible rows.)
+    private func afterLoad(_ url: URL) {
+        if url == Self.recentsURL {
+            if freeSpace != nil { freeSpace = nil }
+            watcher.stop()
+        } else {
+            watcher.watch(url) { [weak self] in self?.reload() }
+        }
+        loadDetails(for: url)
+        refreshGit()
+        if url != Self.recentsURL { updateFreeSpace(for: url) }
+    }
+
+    /// Phase 2 of a listing: localized names and Finder tags, off the main
+    /// thread. Usually nothing differs, so there's no extra update at all.
+    private func loadDetails(for url: URL) {
+        detailsTask?.cancel()
+        let snapshot = items
+        detailsTask = Task { [weak self] in
+            let details = await Task.detached(priority: .utility) { FileItem.details(for: snapshot) }.value
+            guard let self, !Task.isCancelled, url == self.currentURL else { return }
+            let byURL = Dictionary(details.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
+            self.detailsByURL = byURL
+            guard !byURL.isEmpty else { return }
+            let updated = self.items.map { item in byURL[item.url].map(item.applying) ?? item }
+            if updated != self.items {
+                self.itemsSortedBy = nil   // localized names can change the order
+                self.items = updated
+            }
         }
     }
 
@@ -326,7 +440,7 @@ final class BrowserModel: ObservableObject {
                 (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
                     .volumeAvailableCapacityForImportantUsage
             }.value
-            guard let self, url == self.currentURL else { return }
+            guard let self, url == self.currentURL, free != self.freeSpace else { return }
             self.freeSpace = free
         }
     }
@@ -334,12 +448,12 @@ final class BrowserModel: ObservableObject {
     /// Re-reads git status for the current folder (if it's inside a repo).
     func refreshGit() {
         gitTask?.cancel()
-        guard showGitStatus, !isVirtual else { gitBadges = [:]; return }
+        guard showGitStatus, !isVirtual else { if !gitBadges.isEmpty { gitBadges = [:] }; return }
         let folder = currentURL
         let names = items.map(\.url)
         gitTask = Task { [weak self] in
             let badges = await GitStatus.badges(for: names, in: folder)
-            guard let self, !Task.isCancelled, folder == self.currentURL else { return }
+            guard let self, !Task.isCancelled, folder == self.currentURL, badges != self.gitBadges else { return }
             self.gitBadges = badges
         }
     }

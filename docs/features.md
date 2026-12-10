@@ -17,7 +17,7 @@
 
 - **Title strip:** a thin strip across the top, level with the traffic lights, showing the folder name. All of it is for dragging the window (double-click to zoom), so there's always an easy place to grab.
 - **Header bar:** a custom bar below the title strip. Left to right: back/forward, the **path bar**, then search, the list/grid/gallery buttons and the ⋯ menu, all on Liquid Glass capsules. Empty parts of the bar also drag the window. **It never overflows:** below 520pt the view buttons move into the ⋯ menu, and the path bar shows fewer folders. Back/forward are always there, and the **back/forward side buttons on your mouse** work too. They act on the window under the pointer.
-- **Path bar:** click a segment to jump to that folder. Paths under Home start with a ⌂ Home crumb, and volumes start with a drive crumb. Leading folders collapse into `…` to fit the space, down to just the current folder. **Click the empty part of it (like Windows) or press ⌘L** to type a path; `~`, absolute and relative paths all work. Typing a file's path opens its folder and selects the file. You can drop files on a crumb to move them there.
+- **Path bar:** click a segment to jump to that folder. Paths under Home start with a ⌂ Home crumb, and volumes start with a drive crumb. Leading folders collapse into `…` to fit the space, down to just the current folder. Click `…` for a menu of every folder above the current one. **Click the empty part of it (like Windows) or press ⌘L** to type a path; `~`, absolute and relative paths all work. Typing a file's path opens its folder and selects the file. You can drop files on a crumb to move them there.
 - **Sidebar**: a solid, full-height column (not the floating panel macOS 26 gives SwiftUI sidebars). Like Finder, it turns a lighter grey when the window isn't focused. Drag its right edge to resize it (200–320pt, remembered). Rows use Finder's colours: the selected row is a grey pill with a bright blue icon and label (grey when the window isn't focused), and other rows get a faint highlight on hover.
   - **Recents** (on its own at the top): files you've opened in the last 30 days, newest first, from Spotlight.
   - **AirDrop** (under Recents): click to open the system AirDrop window, where you can see nearby devices and set who can find you. **Drop files on it** to send them with the AirDrop share sheet (it beeps if AirDrop isn't available, e.g. Wi-Fi or Bluetooth is off). Finder's built-in AirDrop page uses private APIs, so it can't be shown inside the app.
@@ -25,14 +25,14 @@
   - *Devices*: mounted volumes, with an eject button on removable drives.
   - **Trash** (on its own at the bottom): right-click → *Empty Trash…*. Viewing the Trash needs Full Disk Access, which macOS protects.
   - Drop files onto any sidebar folder to move them there (onto Trash to trash them).
-- **Status bar:** a plain strip along the bottom of the file view. Shows item count, selection count and size, free space, and an icon-size slider in grid mode.
+- **Status bar:** a plain strip along the bottom of the file view. Shows item count, selection count and size, free space, and an icon-size slider in grid mode. If a folder takes a while to read (a network drive or a huge folder), a small spinner shows here. The file view itself never shows a loading spinner: the folder opens straight away and fills in.
 - **Search** (🔍 or ⌘F): the path bar turns into a search field that filters the current folder as you type. Esc closes it and clears the filter, and so does navigating to another folder.
 
 ## View modes (⌘1 / ⌘2 / ⌘3)
 
 | Mode | Description |
 |---|---|
-| **List** | A details table with Name, Date modified, Type and Size columns, with **striped rows** that keep the same size in every folder (the scroll bar floats over them). Click a header to sort; folders always come first. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. |
+| **List** | A details table with Name, Date modified, Type and Size columns, with **striped rows** that keep the same size in every folder (the scroll bar floats over them). Click a header to sort; folders always come first. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. Built on AppKit's `NSTableView`, so opening even very large folders (10,000+ files) is near-instant. |
 | **Grid** | Icons with live **Quick Look thumbnails** for images, PDFs, videos, fonts and more. Change the size with ⌘= / ⌘- or the status bar slider (32–256 pt). ⌘-click to toggle, ⇧-click for a range. |
 | **Gallery** | A large preview of the selected file, with a Finder-style filmstrip underneath (a plain row of thumbnails; the selected one has a soft grey frame). The file name only appears while renaming (F2). ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. **Text files open in a built-in mini editor** (see below). |
 

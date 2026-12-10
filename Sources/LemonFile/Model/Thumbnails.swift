@@ -47,6 +47,32 @@ final class IconCache: @unchecked Sendable {
         return img
     }
 
+    private let listIcons = NSCache<NSString, NSImage>()
+
+    /// 16pt icon for the list view, cached per path as a ready-made bitmap.
+    /// `icon(for:)` returns lazy IconServices images that NSImageView renders
+    /// from a placeholder every time a cell shows them, and it re-checks the
+    /// file's type on each call; profiling a folder switch showed both.
+    func listIcon(for url: URL) -> NSImage {
+        let key = url.path as NSString
+        if let img = listIcons.object(forKey: key) { return img }
+        let source = icon(for: url)
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        let px = Int(16 * scale)
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px,
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return source }
+        rep.size = NSSize(width: 16, height: 16)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        source.draw(in: NSRect(x: 0, y: 0, width: 16, height: 16), from: .zero, operation: .copy, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        let img = NSImage(size: NSSize(width: 16, height: 16))
+        img.addRepresentation(rep)
+        listIcons.setObject(img, forKey: key)
+        return img
+    }
+
     /// A 16pt copy, sized for menus.
     func menuIcon(for url: URL) -> NSImage {
         let key = url.path as NSString

@@ -1,125 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// Details list: Name · Date modified · Type · Size, sortable by clicking a
-/// column header. Folders accept drops; names show Finder tags and git status;
-/// folder sizes fill in in the background.
+/// Details list: Name · Date modified · Type · Size. The table itself is
+/// AppKit (`FileTable`) for speed; see there.
 struct FileListView: View {
     @ObservedObject var model: BrowserModel
     let items: [FileItem]
-
-    private static let dateStyle = Date.FormatStyle()
-        .day(.twoDigits).month(.twoDigits).year()
-        .hour(.defaultDigits(amPM: .abbreviated)).minute(.twoDigits)
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Table(of: FileItem.self, selection: $model.selection, sortOrder: $model.sortOrder) {
-            TableColumn("Name", value: \.name) { item in
-                HStack(spacing: 6) {
-                    FileIcon(url: item.url)
-                        .frame(width: 16, height: 16)
-                    if model.isRenaming(item) {
-                        InlineRenameField(
-                            text: $model.renameText,
-                            selectWholeName: item.isFolder,
-                            onCommit: model.commitRename,
-                            onCancel: model.cancelRename
-                        )
-                    } else {
-                        Text(item.name)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        TagDots(tags: item.tags)
-                        Spacer(minLength: 0)
-                        if let badge = model.gitBadges[item.url] { GitBadgeView(badge: badge) }
-                    }
-                }
-                .opacity(item.isHidden ? 0.55 : 1)
-                .modifier(FolderDropTarget(model: model, item: item))
-            }
-            .width(min: 120, ideal: 340)
-
-            TableColumn("Date modified", value: \.modified) { item in
-                Text(item.modified, format: Self.dateStyle)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            .width(min: 70, ideal: 150)
-
-            TableColumn("Type", value: \.kind) { item in
-                Text(item.kind)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .width(min: 50, ideal: 140)
-
-            TableColumn("Size", value: \.sortSize) { item in
-                SizeCell(item: item, folderSizes: model.showFolderSizes)
-            }
-            .width(min: 44, ideal: 90)
-        } rows: {
-            ForEach(items) { item in
-                TableRow(item)
-                    .itemProvider { NSItemProvider(object: item.url as NSURL) }
-            }
+        // The table extends under the header bar (files scroll beneath its
+        // glass), with the header's height as the scroll view's top inset.
+        GeometryReader { geo in
+            FileTable(model: model, items: items, topInset: geo.safeAreaInsets.top, openWindow: openWindow)
+                .ignoresSafeArea(.container, edges: .top)
         }
-        .tableStyle(.inset(alternatesRowBackgrounds: true))
-        .contextMenu(forSelectionType: URL.self) { ids in
-            FileContextMenu(model: model, items: model.items(for: ids))
-        } primaryAction: { ids in
-            model.open(ids)
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            model.drop(urls, into: model.currentURL)
-        }
-        .onChange(of: model.selection) { _, _ in scrollToSelection() }
-        .onAppear { configureTable() }
-    }
-
-    /// One-time AppKit tweaks to the table behind SwiftUI's `Table`:
-    /// - The last column takes up the slack, so the columns reach the right
-    ///   edge (no stray header divider after "Size" with an empty strip
-    ///   beside it), now and whenever the window resizes.
-    /// - Overlay scroll bars, vertical only, pinned by `ScrollerPin` (see there).
-    private func configureTable() {
-        DispatchQueue.main.async {
-            guard let table: NSTableView = model.window?.contentView?.firstDescendant() else { return }
-            table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
-            if let scrollView = table.enclosingScrollView { ScrollerPin.pin(scrollView) }
-            table.sizeLastColumnToFit()
-        }
-    }
-
-    /// Keyboard selection (type-to-select, Quick Look arrows) scrolls into view.
-    private func scrollToSelection() {
-        guard model.selection.count == 1, let id = model.selection.first,
-              let row = items.firstIndex(where: { $0.id == id }),
-              let table: NSTableView = model.window?.contentView?.firstDescendant()
-        else { return }
-        DispatchQueue.main.async { table.scrollRowToVisible(row) }
-    }
-}
-
-/// Size column: file size, or the folder's total once calculated ("—" until then).
-struct SizeCell: View {
-    let item: FileItem
-    let folderSizes: Bool
-    @ObservedObject private var sizes = FolderSizes.shared
-
-    var body: some View {
-        Text(text)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .onAppear {
-                if item.isDirectory, folderSizes { sizes.request(item.url) }
-            }
-    }
-
-    private var text: String {
-        guard item.isDirectory else { return item.displaySize }
-        guard folderSizes, let bytes = sizes.size(of: item.url) else { return item.isFolder ? "—" : "" }
-        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
 
@@ -156,12 +51,11 @@ struct FolderDropTarget: ViewModifier {
 /// list's stripes changed width from folder to folder. The horizontal one
 /// showed up as an empty grey bar, because the columns always fill the width.
 ///
-/// Why KVO: SwiftUI's `Table` re-applies its own scroll view settings on
-/// every update (measured: selecting a row flipped `scrollerStyle` back to
-/// legacy, and `hasHorizontalScroller` was back on right after setup), and
-/// AppKit resets it when the system style changes. Setting them once, or on
-/// particular events, always loses. Observing the two properties and undoing
-/// any change synchronously means it's corrected before anything is drawn.
+/// Why KVO: AppKit resets every scroll view's style when the system style
+/// changes (mouse plugged in or out), and SwiftUI's old `Table` re-applied
+/// its own settings on every update. Observing the two properties and
+/// undoing any change synchronously means it's corrected before anything is
+/// drawn.
 @MainActor
 final class ScrollerPin: NSObject {
     private var observations: [NSKeyValueObservation] = []

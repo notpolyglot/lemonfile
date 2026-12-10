@@ -94,8 +94,6 @@ struct FileArea: View {
                         SettingsLink { Text("Open Settings…") }
                     }
                 }
-            } else if model.isSlowLoading {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // Empty folders use the same view (e.g. the striped list) with no rows.
                 switch model.viewMode {
