@@ -20,6 +20,11 @@ enum TerminalLaunch {
     case arguments([String])
     /// Warp uses its own URL scheme.
     case warpURL
+    /// An AppleScript run with the folder as `item 1 of argv`. Used where
+    /// `open -a` would add a tab to an existing window: we always want a new
+    /// window. Falls back to `.openFolder` if the script fails (e.g. the user
+    /// denies the Automation prompt).
+    case appleScript(String)
 }
 
 /// Finds installed terminals and code editors and launches them.
@@ -41,9 +46,29 @@ final class AppCatalog: ObservableObject {
     }
 
     /// Known terminals, in preference order (first installed is the default).
+    /// Every launch opens a **new window** in the folder, not a tab:
+    /// `.arguments` terminals start a new instance (always a new window), and
+    /// Terminal.app opens folders in a new window by default.
     static let knownTerminals: [(id: String, launch: TerminalLaunch)] = [
-        ("com.mitchellh.ghostty", .openFolder),
-        ("com.googlecode.iterm2", .openFolder),
+        // `open -a Ghostty dir` follows macos-dock-drop-behavior (a tab by
+        // default); Ghostty 1.4+'s AppleScript can make a window.
+        ("com.mitchellh.ghostty", .appleScript("""
+            on run argv
+                tell application id "com.mitchellh.ghostty"
+                    activate
+                    new window with configuration {initial working directory:(item 1 of argv)}
+                end tell
+            end run
+            """)),
+        ("com.googlecode.iterm2", .appleScript("""
+            on run argv
+                tell application id "com.googlecode.iterm2"
+                    activate
+                    set w to (create window with default profile)
+                    tell current session of w to write text "cd " & quoted form of (item 1 of argv) & " && clear"
+                end tell
+            end run
+            """)),
         ("dev.warp.Warp-Stable", .warpURL),
         ("net.kovidgoyal.kitty", .arguments(["--directory", "{dir}"])),
         ("org.alacritty", .arguments(["--working-directory", "{dir}"])),
@@ -165,9 +190,26 @@ final class AppCatalog: ObservableObject {
             var comps = URLComponents()
             comps.scheme = "warp"
             comps.host = "action"
-            comps.path = "/new_tab"
+            comps.path = "/new_window"
             comps.queryItems = [URLQueryItem(name: "path", value: dir.path)]
             if let url = comps.url { NSWorkspace.shared.open(url) }
+        case .appleScript(let source):
+            // Run via osascript so a slow launch or the first-time Automation
+            // prompt doesn't block the UI. The path goes in as an argument,
+            // so no quoting is needed.
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            task.arguments = ["-e", source, dir.path]
+            task.standardOutput = FileHandle.nullDevice
+            task.standardError = FileHandle.nullDevice
+            task.terminationHandler = { p in
+                guard p.terminationStatus != 0 else { return }
+                Task { @MainActor in
+                    NSLog("\(app.name) AppleScript failed; opening the folder instead")
+                    open([dir], with: app)
+                }
+            }
+            do { try task.run() } catch { open([dir], with: app) }
         }
     }
 

@@ -12,9 +12,9 @@ Each list is in **priority order**. The first installed app is the default unles
 
 | App | Bundle ID | How it opens in a folder |
 |---|---|---|
-| Ghostty | `com.mitchellh.ghostty` | `open -a` with the folder |
-| iTerm2 | `com.googlecode.iterm2` | `open -a` with the folder |
-| Warp | `dev.warp.Warp-Stable` | `warp://action/new_tab?path=…` URL scheme |
+| Ghostty | `com.mitchellh.ghostty` | AppleScript `new window with configuration {initial working directory:…}` (Ghostty 1.4+) |
+| iTerm2 | `com.googlecode.iterm2` | AppleScript `create window with default profile`, then `cd` into the folder |
+| Warp | `dev.warp.Warp-Stable` | `warp://action/new_window?path=…` URL scheme |
 | kitty | `net.kovidgoyal.kitty` | new instance with `--directory <dir>` |
 | Alacritty | `org.alacritty` / `io.alacritty` | new instance with `--working-directory <dir>` |
 | WezTerm | `com.github.wez.wezterm` | new instance with `start --cwd <dir>` |
@@ -23,10 +23,11 @@ Each list is in **priority order**. The first installed app is the default unles
 | Tabby | `org.tabby` | `open -a` with the folder |
 | Terminal | `com.apple.Terminal` | `open -a` with the folder |
 
-There are three launch strategies (the `TerminalLaunch` enum):
+Every terminal opens a **new window** in the folder, never a tab in an existing window. There are four launch strategies (the `TerminalLaunch` enum):
 - `.openFolder`: `NSWorkspace.open([dir], withApplicationAt:)`. This works for terminals that open a window when a folder is opened with them or dropped on their Dock icon.
 - `.arguments([...])`: `NSWorkspace.openApplication(at:configuration:)` with `createsNewApplicationInstance = true` and the given arguments. `{dir}` is replaced with the path. This is for terminals that only take a working directory on the command line.
 - `.warpURL`: Warp's URL scheme.
+- `.appleScript(source)`: runs the script with `/usr/bin/osascript -e <source> <dir>`, so the folder is `item 1 of argv` and doesn't need quoting. It runs off the main thread, so the first-time Automation prompt ("LemonFile wants to control Ghostty", worded by `NSAppleEventsUsageDescription` in `Info.plist`) doesn't block the UI. If the script fails (you clicked Don't Allow, or the app is too old to have the command), it falls back to `.openFolder`. You can re-allow it in System Settings → Privacy & Security → Automation. Ghostty and iTerm2 use this, because `open -a` adds a *tab* to an existing window (for Ghostty, that follows its `macos-dock-drop-behavior` setting).
 
 If you right-click a **file**, the terminal opens in the folder that contains it.
 
@@ -36,7 +37,7 @@ VS Code, VS Code Insiders, VSCodium, Zed, Zed Preview, Cursor, Windsurf, Sublime
 
 Editors are opened with `NSWorkspace.open(urls, withApplicationAt:)`, which passes the folder or files the same way dropping them on the app would. All the editors listed open folders as projects this way.
 
-In context menus, if you have **3 or fewer** editors, each gets its own *Open in X* item. With more, they go in an *Open in Editor ▸* submenu. Terminals are inline when only one is installed and in a submenu otherwise.
+In context menus, if you have **3 or fewer** editors, each gets its own *Open in X* item. With more, they go in an *Open in Editor ▸* submenu. The **default terminal** always gets its own top-level *Open in X* item, and any other installed terminals go in an *Open in Other Terminal ▸* submenu.
 
 ## Adding an app
 

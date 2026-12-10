@@ -1,15 +1,39 @@
 import SwiftUI
 
-/// The window's header bar. The window's titlebar is hidden
-/// (`.windowStyle(.hiddenTitleBar)`) and this view is drawn at the top of the
-/// file area instead. It's laid out entirely by SwiftUI, so there's no
-/// NSToolbar overflow menu and nothing to prioritise.
+/// The strip across the top of the file area, level with the traffic lights:
+/// just the folder name, centred. All of it drags the window (double-click
+/// zooms), so there's always a clear place to grab, unlike the header bar
+/// below, which is mostly controls.
+struct TitleStrip: View {
+    let title: String
+    /// Matches the macOS titlebar height with `.hiddenTitleBar` and no toolbar,
+    /// so the traffic lights sit centred in this strip.
+    static let height: CGFloat = 32
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            // Keep clear of the traffic lights on either side.
+            .padding(.horizontal, 80)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.height)
+            .contentShape(Rectangle())
+            .gesture(WindowDragGesture())
+            .onTapGesture(count: 2) { NSApp.keyWindow?.zoom(nil) }
+    }
+}
+
+/// The window's header bar, below `TitleStrip`. The window's titlebar is
+/// hidden (`.windowStyle(.hiddenTitleBar)`); the strip and this bar are drawn
+/// at the top of the file area instead. It's laid out entirely by SwiftUI, so
+/// there's no NSToolbar overflow menu and nothing to prioritise.
 ///
-///   [◧] [‹ ›]  [ ⌂ Home / code / project            ]  [🔍 ≡ ▦ ▣ ⋯]
+///   [‹ ›]  [ ⌂ Home / code / project            ]  [🔍 ≡ ▦ ▣ ⋯]
 ///
-/// - Empty parts of the bar drag the window; double-click zooms it.
-/// - When the sidebar is hidden, `leadingInset` keeps the bar clear of the
-///   traffic lights.
+/// - Empty parts of the bar also drag the window; double-click zooms it.
 ///
 /// - The path bar takes whatever width is left and shows fewer folders as it
 ///   narrows (see PathBar).
@@ -20,8 +44,6 @@ import SwiftUI
 ///   search field; Esc closes it and clears the filter.
 struct HeaderBar: View {
     @ObservedObject var model: BrowserModel
-    var leadingInset: CGFloat = 0
-    let toggleSidebar: () -> Void
     @State private var width: CGFloat = 1000
     @FocusState private var searchFocused: Bool
 
@@ -32,15 +54,13 @@ struct HeaderBar: View {
     var body: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                HeaderButton("Toggle Sidebar", symbol: "sidebar.left", action: toggleSidebar)
-                    .glassEffect(.regular, in: .circle)
                 navigation
                 center
                     .frame(maxWidth: .infinity)
                 trailing
             }
         }
-        .padding(.leading, 10 + leadingInset)
+        .padding(.leading, 10)
         .padding(.trailing, 10)
         .frame(maxWidth: .infinity)
         .frame(height: Self.height)

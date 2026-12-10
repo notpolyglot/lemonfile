@@ -3,13 +3,10 @@ import SwiftUI
 /// One browser window: sidebar | file view (+ optional preview pane).
 struct ContentView: View {
     @StateObject private var model: BrowserModel
-    @State private var columns: NavigationSplitViewVisibility = .all
+    @AppStorage("sidebarWidth") private var sidebarWidth: Double = 220
     @State private var showPermissions = false
     /// Only the first window of a launch shows the first-run permissions sheet.
     private static var didOfferPermissions = false
-
-    /// Space the close/minimise/zoom buttons need when the sidebar is hidden.
-    static let trafficLightsWidth: CGFloat = 70
 
     init(startURL: URL?) {
         let start = DemoMode.demoFolder ?? startURL ?? FileManager.default.homeDirectoryForCurrentUser
@@ -17,28 +14,32 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        // A plain HStack instead of NavigationSplitView: on macOS 26 the split
+        // view draws the sidebar as a floating inset glass panel. This gives a
+        // solid, full-height sidebar with a 1px divider (see SidebarView).
+        HStack(spacing: 0) {
             SidebarView(model: model)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 320)
-                .toolbar(removing: .sidebarToggle)
-        } detail: {
+                .frame(width: SidebarResizeHandle.clamp(sidebarWidth))
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(width: 1)
+                .overlay { SidebarResizeHandle(width: $sidebarWidth) }
+                .zIndex(1)
             EditableFileArea(model: model)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    HeaderBar(
-                        model: model,
-                        // Sidebar hidden → the traffic lights sit over the file area.
-                        leadingInset: columns == .detailOnly ? Self.trafficLightsWidth : 0,
-                        toggleSidebar: {
-                            withAnimation { columns = columns == .detailOnly ? .all : .detailOnly }
-                        }
-                    )
+                    VStack(spacing: 0) {
+                        // Its own row for dragging the window.
+                        TitleStrip(title: model.title)
+                        HeaderBar(model: model)
+                    }
                 }
-                // Let the header (and the content scrolling under it) reach the
-                // top of the window, into the transparent titlebar.
-                .ignoresSafeArea(.container, edges: .top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // (The floating status bar is attached to the file view inside
                 // EditableFileArea, so it never covers the editor pane.)
         }
+        // Let the sidebar and title strip reach the top of the window, into
+        // the transparent titlebar.
+        .ignoresSafeArea(.container, edges: .top)
         .toolbar(removing: .title)
         .navigationTitle(model.title)
         .focusedSceneObject(model)
@@ -74,7 +75,7 @@ struct ContentView: View {
     }
 }
 
-/// Picks the right file view for the current mode and handles empty/error states.
+/// Picks the right file view for the current mode and handles error/loading states.
 struct FileArea: View {
     @ObservedObject var model: BrowserModel
 
@@ -95,17 +96,8 @@ struct FileArea: View {
                 }
             } else if model.isSlowLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if items.isEmpty && model.isLoaded {
-                ContentUnavailableView(
-                    !model.searchText.isEmpty ? "No Results"
-                        : model.isRecents ? "No Recent Files" : model.isTrash ? "Trash Is Empty" : "Folder Is Empty",
-                    systemImage: !model.searchText.isEmpty ? "magnifyingglass"
-                        : model.isRecents ? "clock" : model.isTrash ? "trash" : "folder"
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .contextMenu { FileContextMenu(model: model, items: []) }
             } else {
+                // Empty folders use the same view (e.g. the striped list) with no rows.
                 switch model.viewMode {
                 case .list: FileListView(model: model, items: items)
                 case .grid: FileGridView(model: model, items: items)

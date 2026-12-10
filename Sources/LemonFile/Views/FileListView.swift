@@ -73,6 +73,18 @@ struct FileListView: View {
             model.drop(urls, into: model.currentURL)
         }
         .onChange(of: model.selection) { _, _ in scrollToSelection() }
+        .onAppear { fillWidthWithLastColumn() }
+    }
+
+    /// Without this the columns stop short of the right edge, leaving a stray
+    /// header divider after "Size" and an empty strip beside it. Let the last
+    /// column take up the slack instead, now and whenever the window resizes.
+    private func fillWidthWithLastColumn() {
+        DispatchQueue.main.async {
+            guard let table: NSTableView = model.window?.contentView?.firstDescendant() else { return }
+            table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+            table.sizeLastColumnToFit()
+        }
     }
 
     /// Keyboard selection (type-to-select, Quick Look arrows) scrolls into view.

@@ -67,7 +67,8 @@ struct FileContextMenu: View {
         Button(items.count == 1 ? "Copy Path" : "Copy Paths") { model.copyPaths(items) }
         Button("Show in Finder") { model.revealInFinder(items) }
         if items.count == 1, items[0].isFolder {
-            Button("Add to Sidebar") { Bookmarks.shared.add(items[0].url) }
+            Button("Add to Favourites") { Favorites.shared.add(items[0].url) }
+                .disabled(Favorites.shared.contains(items[0].url))
         }
         Divider()
         Button("Properties") {
@@ -104,7 +105,8 @@ struct FileContextMenu: View {
         Divider()
         Button("Copy Path") { model.copyPaths([]) }
         Button("Show in Finder") { model.revealInFinder([]) }
-        Button("Add to Sidebar") { Bookmarks.shared.add(model.currentURL) }
+        Button("Add to Favourites") { Favorites.shared.add(model.currentURL) }
+            .disabled(model.isVirtual || Favorites.shared.contains(model.currentURL))
         Divider()
         Button("Properties") { openWindow(id: WindowID.properties, value: model.currentURL) }
     }
@@ -134,13 +136,16 @@ struct FileContextMenu: View {
     // One installed app → inline "Open in X"; several → a submenu.
 
     @ViewBuilder private func terminalItems(dir: URL) -> some View {
-        let terms = catalog.terminals
-        if terms.count == 1, let t = terms.first {
-            appButton("Open in \(t.name)", t) { AppCatalog.openTerminal(t, at: dir) }
-        } else if !terms.isEmpty {
-            Menu("Open in Terminal") {
-                ForEach(terms) { t in
-                    appButton(t.name, t) { AppCatalog.openTerminal(t, at: dir) }
+        // The default terminal (Settings → General) sits at the top level;
+        // any other installed terminals go in a submenu under it.
+        if let def = catalog.defaultTerminal {
+            appButton("Open in \(def.name)", def) { AppCatalog.openTerminal(def, at: dir) }
+            let others = catalog.terminals.filter { $0 != def }
+            if !others.isEmpty {
+                Menu("Open in Other Terminal") {
+                    ForEach(others) { t in
+                        appButton(t.name, t) { AppCatalog.openTerminal(t, at: dir) }
+                    }
                 }
             }
         }

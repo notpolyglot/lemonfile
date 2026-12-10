@@ -15,13 +15,15 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.3</string>
+	<string>1.3.0</string>
 	<key>CFBundleVersion</key>
-	<string>6</string>
+	<string>7</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>LemonFile asks your terminal to open a new window in the folder you chose.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>LemonFile needs access to browse your Desktop.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

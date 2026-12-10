@@ -253,10 +253,16 @@ final class BrowserModel: ObservableObject {
             navigate(to: folder.url)
             return
         }
+        var rarSets: Set<String> = []
         for item in targets {
             // macOS can't open RAR / 7z itself (Archive Utility fails on them),
             // so LemonFile extracts those in place instead.
             if Self.extractsOnOpen.contains(item.url.pathExtension.lowercased()) {
+                // Opening several parts of one RAR set extracts it once.
+                if item.url.pathExtension.lowercased() == "rar",
+                   let first = (try? ArchiveExtractor.rarVolumes(for: item.url))?.urls.first {
+                    guard rarSets.insert(first.path).inserted else { continue }
+                }
                 extract(item)
             } else {
                 NSWorkspace.shared.open(item.url)

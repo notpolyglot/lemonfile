@@ -6,8 +6,8 @@ import AppKit
 ///
 /// While on, it:
 /// - opens `LEMONFILE_DEMO_DIR` instead of Home,
-/// - shows demo bookmarks and a generic "Macintosh HD" instead of the user's
-///   real bookmarks and drive names,
+/// - shows the default favourites plus demo folders, and a generic
+///   "Macintosh HD", instead of the user's real favourites and drive names,
 /// - doesn't save view preferences,
 /// - steps through each view mode for `scripts/screenshots.sh` to capture,
 ///   then quits.
@@ -22,9 +22,11 @@ enum DemoMode {
     static var isOn: Bool { screenshotDir != nil }
     static var demoFolder: URL? { env["LEMONFILE_DEMO_DIR"].map { URL(fileURLWithPath: $0).normalized } }
 
-    static var demoBookmarks: [URL] {
-        guard let demo = demoFolder else { return [] }
-        return ["Projects", "Photos"].map { demo.appendingPathComponent($0).normalized }
+    static var demoFavorites: [Place] {
+        let extras = ["Projects", "Photos"].compactMap { name in
+            demoFolder.map { Place(name: name, symbol: "folder", url: $0.appendingPathComponent(name).normalized) }
+        }
+        return Place.standard + extras
     }
 
     /// Sets up each view, then hands off to `scripts/screenshots.sh`, which

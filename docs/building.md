@@ -44,7 +44,7 @@ Because the app is ad-hoc signed, rebuilding gives it a new code signature, and 
 `scripts/screenshots.sh` regenerates `docs/screenshots/*.png`, in dark and light, for the README. The screenshots never show anything personal:
 
 - It creates a throwaway `~/LemonFile Demo` folder with generated sample photos and files, and deletes it afterwards, even if the script fails.
-- It runs a **debug** build in screenshot mode (`Sources/LemonFile/DemoMode.swift`, only active in debug builds when `LEMONFILE_SCREENSHOTS` is set). That mode opens the demo folder and shows demo bookmarks and a generic "Macintosh HD" instead of your real bookmarks and drive names. It doesn't save view settings.
+- It runs a **debug** build in screenshot mode (`Sources/LemonFile/DemoMode.swift`, only active in debug builds when `LEMONFILE_SCREENSHOTS` is set). That mode opens the demo folder and shows the default favourites plus demo folders and a generic "Macintosh HD" instead of your real favourites and drive names. It doesn't save view settings.
 - For each view, the app writes `docs/screenshots/.ready` with its window ID, and the script captures **only that window** with `screencapture -l <id>`, so the desktop and other apps never appear.
 
 This needs Screen Recording permission for your terminal (System Settings → Privacy & Security → Screen Recording).

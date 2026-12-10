@@ -27,11 +27,13 @@ Right-click any text file → **Edit** (or ⌘E) to edit it right inside LemonFi
 
   <img src="docs/screenshots/path-bar.png" alt="Typing a path into LemonFile's path bar" width="560">
 
-- **Right-click → Open in Terminal:** finds the terminals you have installed (Ghostty, iTerm2, Warp, kitty, WezTerm…) and opens them in that folder.
+- **Right-click → Open in Terminal:** finds the terminals you have installed (Ghostty, iTerm2, Warp, kitty, WezTerm…) and opens a new window in that folder. Your default terminal is right in the menu.
 
   <img src="docs/screenshots/context-menu.png" alt="Right-click menu with Open in Terminal (Ghostty, Terminal) and Open in Zed" width="300">
 
 - **Right-click → Open in VS Code, Zed, Cursor…**, whichever editors you have.
+- **Customisable favourites:** drag folders into the sidebar, reorder or remove them, and reset to the defaults any time.
+- **AirDrop in the sidebar:** drop files on it to send them.
 - **Unrar built in:** extract `.rar` and `.7z` (plus zip and tar) by double-clicking or using right-click → Extract Here, with nothing to install. Finder can't open RAR files.
 - **Undo for everything (⌘Z):** moves, renames, copies and trashing, even replacing a file.
 - **Quick open (⌘P):** fuzzy-find any file or folder inside the current one.

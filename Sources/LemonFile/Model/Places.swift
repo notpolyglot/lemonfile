@@ -31,27 +31,103 @@ struct Place: Identifiable, Hashable {
     }
 }
 
-/// User-pinned folders in the sidebar, shared across windows.
+/// The sidebar's Favourites: starts as `Place.standard`, then the user can add,
+/// remove and reorder folders. Shared across windows and saved in UserDefaults.
+/// `nil` in UserDefaults means "use the defaults", so new standard folders
+/// show up until the user customises the list.
 @MainActor
-final class Bookmarks: ObservableObject {
-    static let shared = Bookmarks()
-    private let key = "bookmarks"
+final class Favorites: ObservableObject {
+    static let shared = Favorites()
+    private let key = "favorites"
+    private let legacyBookmarksKey = "bookmarks"
 
-    @Published var urls: [URL] {
-        didSet { UserDefaults.standard.set(urls.map(\.path), forKey: key) }
-    }
+    @Published private(set) var places: [Place]
+    /// True once the user has changed the list (enables "Reset to Default").
+    @Published private(set) var isCustomized: Bool
 
     private init() {
-        let paths = UserDefaults.standard.stringArray(forKey: key) ?? []
-        urls = paths.map { URL(fileURLWithPath: $0).normalized }
+        let defaults = UserDefaults.standard
+        if let saved = defaults.array(forKey: key) as? [[String: String]] {
+            places = saved.compactMap(Favorites.decode)
+            isCustomized = true
+        } else {
+            places = Place.standard
+            isCustomized = false
+            // Bookmarks used to be a separate sidebar section: fold them in.
+            let old = defaults.stringArray(forKey: legacyBookmarksKey) ?? []
+            if !old.isEmpty {
+                for path in old { insert(URL(fileURLWithPath: path)) }
+                save()
+            }
+            defaults.removeObject(forKey: legacyBookmarksKey)
+        }
     }
+
+    func contains(_ url: URL) -> Bool { places.contains { $0.url == url.normalized } }
 
     func add(_ url: URL) {
-        let url = url.normalized
-        if !urls.contains(url) { urls.append(url) }
+        guard !contains(url) else { return }
+        insert(url)
+        save()
     }
 
-    func remove(_ url: URL) { urls.removeAll { $0 == url.normalized } }
+    func remove(_ url: URL) {
+        places.removeAll { $0.url == url.normalized }
+        save()
+    }
+
+    func canMove(_ url: URL, by offset: Int) -> Bool {
+        guard let i = places.firstIndex(where: { $0.url == url }) else { return false }
+        return places.indices.contains(i + offset)
+    }
+
+    func move(_ url: URL, by offset: Int) {
+        guard canMove(url, by: offset), let i = places.firstIndex(where: { $0.url == url }) else { return }
+        places.swapAt(i, i + offset)
+        save()
+    }
+
+    func resetToDefault() {
+        UserDefaults.standard.removeObject(forKey: key)
+        places = Place.standard
+        isCustomized = false
+    }
+
+    /// Asks first, since it throws away any folders the user added.
+    static func confirmReset() {
+        let alert = NSAlert()
+        alert.messageText = "Reset Favourites to default?"
+        alert.informativeText = "Folders you added will be removed, and Home, Desktop, Documents, Downloads, Pictures, Music, Movies and Applications will come back in their usual order."
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { shared.resetToDefault() }
+    }
+
+    private func insert(_ url: URL) {
+        let url = url.normalized
+        // Re-adding a standard folder brings back its own name and icon.
+        let place = Place.standard.first { $0.url == url }
+            ?? Place(name: url.displayName, symbol: "folder", url: url)
+        places.append(place)
+    }
+
+    private func save() {
+        UserDefaults.standard.set(places.map { ["path": $0.url.path, "name": $0.name, "symbol": $0.symbol] }, forKey: key)
+        isCustomized = true
+    }
+
+    private static func decode(_ d: [String: String]) -> Place? {
+        guard let path = d["path"] else { return nil }
+        let url = URL(fileURLWithPath: path).normalized
+        return Place(name: d["name"] ?? url.displayName, symbol: d["symbol"] ?? "folder", url: url)
+    }
+}
+
+extension URL {
+    var isDirectoryOnDisk: Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+    }
 }
 
 /// Mounted volumes, updated on mount/unmount.

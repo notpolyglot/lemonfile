@@ -20,6 +20,7 @@ private struct AppsSettings: View {
     @AppStorage("defaultTerminal") private var terminal = ""
     @AppStorage("defaultEditor") private var editor = ""
     @AppStorage(EditorPosition.storageKey) private var editorPosition = EditorPosition.bottom.rawValue
+    @ObservedObject private var favorites = Favorites.shared
 
     var body: some View {
         Form {
@@ -43,6 +44,16 @@ private struct AppsSettings: View {
                 }
             } footer: {
                 Text("Right-click a text file → Edit (⌘E) opens it in a pane next to your files. It fills the file area when the window is too small to split.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Sidebar favourites") {
+                    Button("Reset to Default…") { Favorites.confirmReset() }
+                        .disabled(!favorites.isCustomized)
+                }
+            } footer: {
+                Text("Drag folders into Favourites or right-click a folder → Add to Favourites. Right-click a favourite to move or remove it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

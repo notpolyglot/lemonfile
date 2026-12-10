@@ -11,6 +11,7 @@ scripts/
   make-icon.swift             Draws the app icon (lemon folder on Mediterranean blue)
   screenshots.sh              Regenerates the README screenshots (window-only captures)
   make-demo-images.swift      Sample "photos" for the screenshot demo folder
+Sources/CArchive/               Declarations for the system libarchive (macOS ships the library, not its headers)
 Sources/LemonFile/
   LemonFileApp.swift          @main App: WindowGroup(for: URL), hidden titlebar, Settings, commands
   DemoMode.swift              Debug-only screenshot mode (demo folder, hides personal sidebar data)
@@ -18,12 +19,13 @@ Sources/LemonFile/
     FileItem.swift            One directory entry (incl. Finder tags) + URL.normalized helper
     FileOperations.swift      Copy/move/trash/rename/create with undo, name-clash prompts, progress,
                               compress/extract, tags, Empty Trash
+    ArchiveExtractor.swift    RAR extraction through libarchive; finds every part of a multi-part RAR
     QuickLookAndKeys.swift    Quick Look panel controller + app-wide keys (Space, type-to-select, grid arrows)
     Extras.swift              Recents (Spotlight), GitStatus, FolderSizes, tag colours, badge views
     BrowserModel.swift        Per-window state: location, history, listing, selection, file ops
     DirectoryWatcher.swift    kqueue watcher that reloads on changes
     AppCatalog.swift          Finds and launches terminals, editors and "Open With" apps
-    Places.swift              Sidebar Places, Bookmarks (persisted), VolumeMonitor
+    Places.swift              Default sidebar Places, Favorites (customisable, persisted), VolumeMonitor
     PermissionsManager.swift  Full Disk Access check, per-folder prompts, first-launch flag
     SyntaxHighlighter.swift   Regex-based syntax highlighting for the gallery editor
     PropertiesModel.swift     Gathers file info, permissions, Spotlight/EXIF metadata, xattrs; counts folders
@@ -31,11 +33,11 @@ Sources/LemonFile/
   Views/
     ContentView.swift         Window layout, error alert, FileArea (picks the view mode)
     EditorPane.swift          EditableFileArea (files + editor split) and the EditorPane
-    HeaderBar.swift           Custom header bar (replaces the titlebar) + HeaderButton
-    WindowChrome.swift        One-time AppKit window setup: 52pt transparent titlebar
+    HeaderBar.swift           TitleStrip (drag strip with the title) + custom header bar below it + HeaderButton
+    WindowChrome.swift        One-time AppKit window setup: transparent titlebar, sidebar width
     PathBar.swift             Breadcrumb path bar with an editable location field
     InlineRenameField.swift   AppKit NSTextField for in-place rename (focus + selected range)
-    SidebarView.swift         Places / Bookmarks / Devices (custom Finder-style rows)
+    SidebarView.swift         Recents / Favourites / Devices / Trash (custom Finder-style rows)
     FileListView.swift        Table (details view)
     FileGridView.swift        Thumbnail grid
     GalleryView.swift         Large preview + Finder-style filmstrip
@@ -70,18 +72,18 @@ Sources/LemonFile/
 - **`BrowserModel`** (`@MainActor ObservableObject`) is the only source of truth for a window. Views get it as `@ObservedObject` and never keep their own copy of the listing.
 - **Each window has its own model.** `WindowGroup(for: URL.self)` lets *Open in New Window* call `openWindow(value: url)`. ⌘N opens Home.
 - **Menu commands** reach the frontmost window's model through `.focusedSceneObject(model)` in the view and `@FocusedObject` in `FileCommands`. SwiftUI reports no focused object while an AppKit view such as the editor's `NSTextView` has focus, so `FileCommands.model` falls back to `BrowserModel.forKeyWindow()`. That's a weak registry of models, each told its window by `WindowChrome`. Without the fallback, ⌘E and other shortcuts silently did nothing while typing in the editor.
-- **Shared singletons** hold data that isn't tied to a window: `AppCatalog.shared`, `Bookmarks.shared`, `VolumeMonitor.shared`, `IconCache.shared` and `ThumbnailLoader.shared`.
+- **Shared singletons** hold data that isn't tied to a window: `AppCatalog.shared`, `Favorites.shared`, `VolumeMonitor.shared`, `IconCache.shared` and `ThumbnailLoader.shared`.
 
 ## Key decisions
 
 ### URL normalisation
-The same folder can come back from different APIs as different URLs: with or without a trailing slash, with `..`, or as a `file://` reference. `URL.normalized` (in `FileItem.swift`) turns every URL into a standardised, slash-free URL. All URLs stored in the model, selection, history, bookmarks and sidebar tags are normalised, so `==` works as expected.
+The same folder can come back from different APIs as different URLs: with or without a trailing slash, with `..`, or as a `file://` reference. `URL.normalized` (in `FileItem.swift`) turns every URL into a standardised, slash-free URL. All URLs stored in the model, selection, history, favourites and sidebar tags are normalised, so `==` works as expected.
 
 ### Listing
 `FileItem.contents(of:showHidden:)` reads all metadata in one `contentsOfDirectory(includingPropertiesForKeys:)` call, off the main thread. A load is dropped if the user has navigated elsewhere before it finishes (the `url == currentURL` check). Symlinks to folders count as folders. Packages such as `.app` are directories, but `isFolder` is false for them, so they open instead of being navigated into. *Show Package Contents* calls `navigate(to:)` on the bundle directly.
 
 ### Sorting
-The `Table` binds `sortOrder: [KeyPathComparator<FileItem>]`. The grid and gallery reuse the same order. `displayItems` sorts, then splits the result into folders followed by files. Size sorting uses `sortSize`, which is -1 for folders.
+The `Table` binds `sortOrder: [KeyPathComparator<FileItem>]`. The grid and gallery reuse the same order. `displayItems` sorts, then splits the result into folders followed by files. Size sorting uses `sortSize`, which is -1 for folders. On appear, `FileListView` finds the underlying `NSTableView` and sets `lastColumnOnlyAutoresizingStyle` + `sizeLastColumnToFit()`, so the Size column runs to the right edge. Otherwise the header shows a stray divider after Size with an empty strip beside it.
 
 ### Selection
 Selection is a `Set<URL>` on the model, used by all three views. The list's `Table` manages it natively. The grid and gallery call `model.click(_:in:)`, which reads `NSEvent.modifierFlags` to handle ⌘-click toggling and ⇧-click ranges. Right-clicking uses `contextTargets(for:)`: the whole selection if the clicked item is part of it, otherwise only that item. Building the menu doesn't change the selection.
@@ -96,15 +98,16 @@ Selection is a `Set<URL>` on the model, used by all three views. The list's `Tab
 Copy, move, duplicate and paste run in a `Task.detached` and choose clash-free names with `uniqueURL(named:in:copySuffix:)`, giving `name 2` or `name copy 2`. Delete uses `trashItem`, so it can be undone from the Trash. Drag-and-drop goes through `drop(_:into:move:)`. It skips items already in the destination folder, so dragging a file around its own folder does nothing instead of duplicating it. It also refuses to drop a folder into itself or one of its subfolders. *Cut* only remembers the URLs it cut. A paste whose pasteboard contents match those URLs exactly becomes a move.
 
 ### Sidebar
-The sidebar uses a `ScrollView` of custom `SidebarRow`s, not `List(selection:)`, because the system list selection draws a solid accent fill. A row is selected when its URL equals `model.currentURL`. **Width:** SwiftUI ignored `navigationSplitViewColumnWidth` in this window setup and restored saved widths below the minimum, which squashed the names. So `WindowChrome` sets the AppKit `NSSplitViewItem` thickness to 200–320pt and resets anything narrower to 220pt. The `NavigationSplitView` sidebar column still provides the glass background. One side effect: you can't move through the sidebar with arrow keys, and bookmarks can't be dragged to reorder.
+The sidebar uses a `ScrollView` of custom `SidebarRow`s, not `List(selection:)`, because the system list selection draws a solid accent fill. A row is selected when its URL equals `model.currentURL`. **Layout:** `ContentView` is a plain `HStack` (sidebar · 1px divider · file area), not a `NavigationSplitView`. On macOS 26 the split view draws its sidebar as a floating, inset glass panel, which looked odd under the title strip. The sidebar is a solid full-height column (`SidebarBackground`), and its colour follows `@Environment(\.appearsActive)` like Finder: #232323 when focused and #2C2C2C when not, in dark mode. The selected row uses Finder's colours, sampled from a screenshot: a solid #363636 pill with a #07A3FF label in dark mode. The label turns grey when the window isn't focused. **Width:** `SidebarResizeHandle` is an 8pt invisible grab area over the divider (`.pointerStyle(.columnResize)`). It drags the width between 200 and 320pt and saves it as `sidebarWidth`. The sidebar can't be hidden; the toggle button was removed. One side effect: you can't move through the sidebar with arrow keys, and favourites can't be dragged to reorder (use *Move Up / Move Down* in their context menu). **Favourites storage:** `Favorites` saves `[{path, name, symbol}]` under the `favorites` UserDefaults key. No key means "use `Place.standard`", so *Reset to Default* just deletes the key. On first launch it folds the old `bookmarks` key into the list and removes it.
 
 ### Header bar (no NSToolbar)
 An earlier version put the header controls in a SwiftUI `.toolbar`. NSToolbar lays items out at their ideal width and doesn't stretch or shrink SwiftUI-hosted items. A narrow window therefore sent items into a » overflow menu, and the workarounds (resetting item priorities, feeding measured widths back into the toolbar) were glitchy. We measured that even a single flexible toolbar item stayed at about 210–330pt instead of filling the bar. So the toolbar was dropped:
 
-- **`FilesApp`** uses `.windowStyle(.hiddenTitleBar)`, and SwiftUI adds no toolbar items. The sidebar toggle is removed with `.toolbar(removing: .sidebarToggle)` and replaced by our own button, which drives `NavigationSplitView(columnVisibility:)`.
-- **`WindowChrome`** runs once per window. It gives the window an *empty* unified `NSToolbar` with a transparent titlebar and `fullSizeContentView`. The only purpose is a 52pt titlebar, which centres the traffic lights at y=26, the same as the header. Measured: the traffic lights are centred at 26, the header spans y 0–52, and AppKit hit-testing in the titlebar area returns the SwiftUI hosting view, so header buttons get clicks.
+- **`FilesApp`** uses `.windowStyle(.hiddenTitleBar)`, and SwiftUI adds no toolbar items. There's no sidebar toggle; the sidebar is always shown.
+- **`WindowChrome`** runs once per window. It sets a transparent titlebar with `fullSizeContentView` and **no** `NSToolbar`, so the titlebar keeps its short default height. (An earlier version added an empty unified toolbar to make the titlebar 52pt, putting the traffic lights inside the header bar. But then the header was almost all controls, so it was hard to find a spot to drag the window.)
+- **`TitleStrip`** (32pt) fills the titlebar row above the file area. It shows the folder name, centred, and the whole strip drags the window. The traffic lights sit in this row, so `HeaderBar` sits below it on its own row and never needs to dodge them, even with the sidebar hidden.
 - **`HeaderBar`** is a plain SwiftUI `HStack` in a top `safeAreaInset` of the file area. The file area uses `.ignoresSafeArea(.container, edges: .top)`, so the bar reaches the top of the window. The path bar has `maxWidth: .infinity` and uses `ViewThatFits` to drop leading folders. Below `HeaderBar.compactWidth` (520pt), the view-mode buttons move into the ⋯ menu. That switch depends on the bar's width, which comes from the window, so it can't feed back into the layout.
-- **Window dragging** uses `WindowDragGesture()` on the bar's background, and double-clicking it calls `zoom`. When the sidebar is hidden, the bar adds `ContentView.trafficLightsWidth` (70pt) of leading inset to clear the traffic lights.
+- **Window dragging** uses `WindowDragGesture()` on the whole `TitleStrip` and on the header bar's empty background. Double-clicking either calls `zoom`.
 - **Search** is `model.isSearching`: the path bar is replaced by a search field. `beginSearch()` and `endSearch()` handle it, and ⌘F is wired up in `FileCommands`.
 
 ### Inline rename
@@ -164,13 +167,18 @@ All of this was exercised by a probe in the real app:
 - a drag-move and its undo
 - compress and extract, including a fix so single-file zips don't store the parent folder
 - RAR4 and RAR5 extraction with the built-in `bsdtar`
+- multi-part RAR extraction (`.part1.rar`… and `.rar` + `.r00`…) through libarchive, tested on libarchive's own 4-part RAR4 and 8-part RAR5 test sets
+
+### Why RAR goes through libarchive directly
+
+`bsdtar` only reads the one file it's given, so a multi-part RAR fails at the end of part 1. `ArchiveExtractor` calls the same libarchive that `bsdtar` uses (`/usr/lib/libarchive.2.dylib`, linked as `-larchive`) and passes every part to `archive_read_open_filenames`, so the parts are read as one archive. macOS ships the library but not `archive.h`, so `Sources/CArchive` declares the few functions used. Entries are written under a staging folder with `SECURE_NODOTDOT` and `SECURE_SYMLINKS`, and leading `/` is stripped, so nothing lands outside it. Zip still uses `ditto`, and the other formats still use `bsdtar`.
 - tags, folder size, type-to-select, the quick-open search, and git badges (M, U, •)
 - Quick Look opened by a queued Space key
 
 ### Loading speed (no flicker)
-Opening a folder should feel instant, and showing "Folder Is Empty" while a folder is still loading counts as a bug. Measured costs and what fixed them:
+Opening a folder should feel instant, and showing an empty view while a folder is still loading counts as a bug. Measured costs and what fixed them:
 
-- **No empty flash:** `navigate(to:)` doesn't clear `items`. The previous listing stays on screen until the new folder's items arrive (a few ms), and `isLoaded` is false in the meantime, so the empty state can't show. A spinner (`isSlowLoading`) appears only if loading takes more than 250 ms, for example on network drives.
+- **No empty flash:** `navigate(to:)` doesn't clear `items`. The previous listing stays on screen until the new folder's items arrive (a few ms). There's no separate "Folder Is Empty" screen: an empty folder (or search with no matches) shows the normal view, such as the striped list, with no rows. A spinner (`isSlowLoading`) appears only if loading takes more than 250 ms, for example on network drives.
 - **Prefetched values:** `contentsOfDirectory(includingPropertiesForKeys:)` caches the requested values on the URLs it returns. `FileItem.init` reads from those URLs, then normalises. Normalising first threw the cache away and re-read every key from disk: 45 ms vs 0.2 ms for the home folder, and 21.6 vs 3.9 ms for 305 items. The display name comes from `.localizedNameKey` instead of a separate lookup.
 - **Free space off the main thread:** `volumeAvailableCapacityForImportantUsage` includes purgeable space and can take tens of milliseconds, so `updateFreeSpace(for:)` runs it in a detached task after the files are already showing.
 - **Cached display list:** `displayItems` is stored and recomputed only when `items`, `searchText` or `sortOrder` change, not on every SwiftUI redraw.

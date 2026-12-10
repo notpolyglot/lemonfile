@@ -372,16 +372,28 @@ extension BrowserModel {
         var base = item.url.deletingPathExtension().lastPathComponent
         if base.lowercased().hasSuffix(".tar") { base = (base as NSString).deletingPathExtension }
         let staging = folder.appendingPathComponent(".lemonfile-extract-\(UUID().uuidString.prefix(8))")
-        let isZip = item.url.pathExtension.lowercased() == "zip"
-        let (tool, args): (String, [String]) = isZip
-            ? ("/usr/bin/ditto", ["-x", "-k", item.url.path, staging.path])
-            : ("/usr/bin/tar", ["-xf", item.url.path, "-C", staging.path])
+        let ext = item.url.pathExtension.lowercased()
+        let run: () async -> String?
+        if ext == "rar" {
+            // A RAR may be one part of a set (Name.part1.rar… or Name.rar +
+            // Name.r00…): read all the parts together, starting from the first.
+            let volumes: ArchiveExtractor.Volumes
+            do { volumes = try ArchiveExtractor.rarVolumes(for: item.url) }
+            catch { alertMessage = "Couldn't extract “\(item.name)”: \(error)"; return }
+            base = volumes.baseName
+            run = { await ArchiveExtractor.extract(volumes.urls, into: staging) }
+        } else {
+            let (tool, args): (String, [String]) = ext == "zip"
+                ? ("/usr/bin/ditto", ["-x", "-k", item.url.path, staging.path])
+                : ("/usr/bin/tar", ["-xf", item.url.path, "-C", staging.path])
+            run = { await Self.run(tool, args, cwd: folder) }
+        }
         do { try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false) }
         catch { alertMessage = error.localizedDescription; return }
 
         operation = OperationProgress(title: "Extracting “\(item.name)”…", done: 0, total: 0)
         Task { [weak self] in
-            let error = await Self.run(tool, args, cwd: folder)
+            let error = await run()
             guard let self else { return }
             self.operation = nil
             let fm = FileManager.default

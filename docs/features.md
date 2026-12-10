@@ -4,22 +4,24 @@
 
 ```
 ┌──────────────┬───────────────────────────────────────────────────────┐
-│ ● ● ●        │ ◧ [‹ ›] [ ⌂ Home / code / macos-file-explorer ] [🔍 ≡ ▦ ▣ ⋯] │  header bar
-│ Places       │ Name             Date modified   Type     Size        │
+│ ● ● ●        │              macos-file-explorer                      │  title strip (drag here)
+│              │ [‹ ›] [ ⌂ Home / code / macos-file-explorer ] [🔍 ≡ ▦ ▣ ⋯] │  header bar
+│ Favourites   │ Name             Date modified   Type     Size        │
 │  Home        │ 📁 Sources       08/12/2026 …    Folder               │
 │  Desktop     │ 📁 docs          …               Folder               │
 │  …           │ 📄 Package.swift …               Swift    1 KB        │
-│ Bookmarks    │                                                       │
-│ Devices      │ 7 items, 1 selected (1 KB)          412 GB free  ─○─  │  status bar
+│ Devices      │                                                       │
+│ Trash        │ 7 items, 1 selected (1 KB)          412 GB free  ─○─  │  status bar
 └──────────────┴───────────────────────────────────────────────────────┘
 ```
 
-- **Header bar:** a custom bar that replaces the macOS titlebar. Left to right: sidebar toggle, back/forward, the **path bar**, then search, the list/grid/gallery buttons and the ⋯ menu, all on Liquid Glass capsules. Drag empty parts of the bar to move the window, or double-click to zoom it. The traffic lights line up with it. **It never overflows:** below 520pt the view buttons move into the ⋯ menu, and the path bar shows fewer folders. Back/forward are always there.
+- **Title strip:** a thin strip across the top, level with the traffic lights, showing the folder name. All of it is for dragging the window (double-click to zoom), so there's always an easy place to grab.
+- **Header bar:** a custom bar below the title strip. Left to right: back/forward, the **path bar**, then search, the list/grid/gallery buttons and the ⋯ menu, all on Liquid Glass capsules. Empty parts of the bar also drag the window. **It never overflows:** below 520pt the view buttons move into the ⋯ menu, and the path bar shows fewer folders. Back/forward are always there.
 - **Path bar:** click a segment to jump to that folder. Paths under Home start with a ⌂ Home crumb, and volumes start with a drive crumb. Leading folders collapse into `…` to fit the space, down to just the current folder. **Click the empty part of it (like Windows) or press ⌘L** to type a path; `~`, absolute and relative paths all work. Typing a file's path opens its folder and selects the file. You can drop files on a crumb to move them there.
-- **Sidebar** (custom rows in the macOS 26 Finder style: the selected row is a soft grey pill with an accent-coloured icon and label; other rows get a faint highlight on hover):
+- **Sidebar**: a solid, full-height column (not the floating panel macOS 26 gives SwiftUI sidebars). Like Finder, it turns a lighter grey when the window isn't focused. Drag its right edge to resize it (200–320pt, remembered). Rows use Finder's colours: the selected row is a grey pill with a bright blue icon and label (grey when the window isn't focused), and other rows get a faint highlight on hover.
   - **Recents** (on its own at the top): files you've opened in the last 30 days, newest first, from Spotlight.
-  - *Favourites*: Home, Desktop, Documents, Downloads, Pictures, Music, Movies, Applications.
-  - *Bookmarks*: drag folders in, or right-click a folder and choose *Add to Sidebar*. Right-click a bookmark to remove it.
+  - **AirDrop** (under Recents): click to open the system AirDrop window, where you can see nearby devices and set who can find you. **Drop files on it** to send them with the AirDrop share sheet (it beeps if AirDrop isn't available, e.g. Wi-Fi or Bluetooth is off). Finder's built-in AirDrop page uses private APIs, so it can't be shown inside the app.
+  - *Favourites*: starts as Home, Desktop, Documents, Downloads, Pictures, Music, Movies, Applications, and is fully customisable. **Add** a folder by dragging it onto the section (the *Favourites* heading or the space between favourites), right-clicking it → *Add to Favourites*, or right-clicking the *Favourites* header → *Add Folder…*. Right-click a favourite to **Move Up / Move Down** or **Remove** it. **Reset Favourites to Default…** (right-click the header or a favourite, or in Settings → General) brings back the original list after asking. Folders saved by the old *Bookmarks* section are added to the end of Favourites the first time this version runs.
   - *Devices*: mounted volumes, with an eject button on removable drives.
   - **Trash** (on its own at the bottom): right-click → *Empty Trash…*. Viewing the Trash needs Full Disk Access, which macOS protects.
   - Drop files onto any sidebar folder to move them there (onto Trash to trash them).
@@ -33,6 +35,8 @@
 | **List** | A details table with Name, Date modified, Type and Size columns, with **striped rows**. Click a header to sort; folders always come first. Supports multi-select (⇧/⌘-click), double-click to open, and dragging rows out to other apps. |
 | **Grid** | Icons with live **Quick Look thumbnails** for images, PDFs, videos, fonts and more. Change the size with ⌘= / ⌘- or the status bar slider (32–256 pt). ⌘-click to toggle, ⇧-click for a range. |
 | **Gallery** | A large preview of the selected file, with a Finder-style filmstrip underneath (a plain row of thumbnails; the selected one has a soft grey frame). The file name only appears while renaming (F2). ← / → steps through files, Return opens. The next few previews load in the background so stepping feels instant. **Text files open in a built-in mini editor** (see below). |
+
+Empty folders (and searches with no matches) keep the same view, such as the striped list, just with no files in it. There's no separate "Folder Is Empty" screen.
 
 The view mode, hidden files setting and icon size are saved between launches.
 
@@ -109,7 +113,7 @@ None of these apply while you're typing in a text field or the editor.
 
 - **Compress:** right-click → *Compress “name”* makes `name.zip`, and several items make `Archive.zip`. A folder keeps its folder inside the zip, the same as Finder.
 - **Extract Here:** for `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`, `.tar.xz`, `.gz`, `.bz2` and `.xz`. A single top-level item lands next to the archive, and several go into a folder named after the archive, like Archive Utility. `__MACOSX` clutter is dropped.
-- **RAR works without `unrar`:** extraction uses the `bsdtar` (libarchive) built into macOS, which reads RAR4 and RAR5. Finder's Archive Utility can't. Password-protected and multi-part RARs aren't supported.
+- **RAR works without `unrar`:** extraction uses the `bsdtar` (libarchive) built into macOS, which reads RAR4 and RAR5. Finder's Archive Utility can't. **Multi-part RARs** work too (`Name.part1.rar`, `Name.part2.rar`… or `Name.rar`, `Name.r00`…): open any part and LemonFile finds the rest, starts from the first, and says which part is missing if one is. Opening several parts at once extracts the set once. Password-protected RARs aren't supported.
 - **Double-click a `.rar` or `.7z`** to extract it right there, since macOS can't open them itself. On many Macs `.rar` is claimed by VLC, so LemonFile also shows the generic archive icon for them instead of VLC's.
 
 ## Tags, folder sizes & git
@@ -124,7 +128,7 @@ None of these apply while you're typing in a text field or the editor.
 - Open · Open With ▸ (default app first, then every app that can open the file, then *Other…*)
 - Open in New Window (folders)
 - **Show Package Contents** (apps and other bundles such as `.app`, `.bundle` or `.photoslibrary`): browse inside the bundle, like Finder. Double-clicking a bundle still opens it.
-- **Open in Terminal ▸**: opens in the folder, or for a file, in the folder that contains it
+- **Open in ‹default terminal›** (e.g. *Open in Ghostty*): opens in the folder, or for a file, in the folder that contains it. The default is set in Settings → General. Other installed terminals are under **Open in Other Terminal ▸**
 - **Open in VS Code / Zed / …**: one item per editor, or a submenu if you have more than 3
 - **Quick Look** (or Space)
 - Cut · Copy · Paste Into Folder · Duplicate · Rename · Move to Trash
@@ -177,7 +181,7 @@ Sidebar items also have *Open in ‹terminal›*, *Open in ‹editor›* and *Co
 ## Liquid Glass
 
 The app targets macOS 26. The sidebar column gets Liquid Glass from the system, and the custom parts use it explicitly:
-- Header bar: each group (sidebar toggle · back/forward · path bar or search · actions) is a `.glassEffect` capsule inside a `GlassEffectContainer`, in a top `safeAreaInset`, so files scroll beneath it.
+- Header bar: each group (back/forward · path bar or search · actions) is a `.glassEffect` capsule inside a `GlassEffectContainer`, in a top `safeAreaInset`, so files scroll beneath it.
 - The status bar and the gallery filmstrip are deliberately plain, Finder-style, with no glass cards.
 
 ## Permissions (first launch)
