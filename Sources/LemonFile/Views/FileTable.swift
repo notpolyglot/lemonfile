@@ -314,13 +314,25 @@ struct FileTable: NSViewRepresentable {
                                                  options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
         }
 
+        /// The folder row actually under the pointer, if any. NSTableView's
+        /// own proposal can't be trusted for this: over the empty space below
+        /// the files it proposes a drop *onto the last row*, which would have
+        /// moved the dragged item into that folder.
+        private func folderRowUnderPointer(_ tableView: NSTableView, _ info: any NSDraggingInfo) -> Int? {
+            let point = tableView.convert(info.draggingLocation, from: nil)
+            let row = tableView.row(at: point)
+            guard row >= 0, row < items.count, items[row].isFolder else { return nil }
+            return row
+        }
+
         func tableView(_ tableView: NSTableView, validateDrop info: any NSDraggingInfo,
                        proposedRow row: Int, proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
             let urls = droppedURLs(info).map(\.normalized)
             guard !urls.isEmpty, !model.isVirtual else { return [] }
             let copy = NSEvent.modifierFlags.contains(.option)
             // Onto a folder row: drop into that folder (the row highlights).
-            if op == .on, row >= 0, row < items.count, items[row].isFolder, !urls.contains(items[row].url) {
+            if let target = folderRowUnderPointer(tableView, info), !urls.contains(items[target].url) {
+                tableView.setDropRow(target, dropOperation: .on)
                 return copy ? .copy : .move
             }
             // Anywhere else: into the folder being shown (the whole list highlights).
@@ -333,7 +345,8 @@ struct FileTable: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, acceptDrop info: any NSDraggingInfo,
                        row: Int, dropOperation op: NSTableView.DropOperation) -> Bool {
             let urls = droppedURLs(info)
-            let dest = (op == .on && row >= 0 && row < items.count && items[row].isFolder) ? items[row].url : model.currentURL
+            // Same rule as validateDrop: a folder only if the pointer is on it.
+            let dest = folderRowUnderPointer(tableView, info).map { items[$0].url } ?? model.currentURL
             return model.drop(urls, into: dest)
         }
 
