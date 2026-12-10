@@ -119,6 +119,7 @@ struct GalleryView: View {
                             .onDrag { NSItemProvider(object: item.url as NSURL) }
                             .help(item.name)
                             .marqueeItem(item.id, in: marquee, space: "filmstrip")
+                            .onHover { model.hover(item.id, $0) }
                             .id(item.id)
                     }
                 }

@@ -89,9 +89,31 @@ enum MouseButtonController {
 
     static func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { event in
-            handle(event) ? nil : event
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .rightMouseDown, .leftMouseDown]) { event in
+            switch event.type {
+            case .rightMouseDown:
+                selectUnderPointer(event)
+                return event
+            case .leftMouseDown:
+                // ⌃-click opens the context menu too.
+                if event.modifierFlags.contains(.control) { selectUnderPointer(event) }
+                return event
+            default:
+                return handle(event) ? nil : event
+            }
         }
+    }
+
+    /// Right-click in the grid or gallery selects the item under the pointer
+    /// first (the list does this in `FileTableView.menu(for:)`). The event
+    /// still goes on to open the menu.
+    private static func selectUnderPointer(_ event: NSEvent) {
+        guard let window = event.window,
+              let model = BrowserModel.all.allObjects.first(where: { $0.window === window }),
+              model.viewMode != .list, let id = model.hoveredItem,
+              model.displayItems.contains(where: { $0.id == id })
+        else { return }
+        model.selectForContextMenu(id)
     }
 
     private static func handle(_ event: NSEvent) -> Bool {
@@ -112,6 +134,8 @@ enum MouseButtonController {
 /// - Space: Quick Look
 /// - letters/digits: type-to-select (jump to a matching name)
 /// - grid view: arrow keys move the selection; Return opens (list/grid)
+/// - Delete / forward delete: move the selection to the Trash (like ⌘⌫;
+///   never a permanent delete, and ⌘Z undoes it)
 @MainActor
 enum KeyboardController {
     private static var monitor: Any?
@@ -140,6 +164,10 @@ enum KeyboardController {
         case 36, 76: // Return / Enter: open (gallery handles its own)
             guard model.viewMode != .gallery, !model.selection.isEmpty else { return false }
             model.open(model.selectedItems)
+            return true
+        case 51, 117: // Delete / forward delete (fn⌫): move to Trash
+            guard !model.selection.isEmpty, !model.isVirtual else { return false }
+            model.trashSelection()
             return true
         case 123, 124, 125, 126: // arrows: grid only (list and gallery handle their own)
             guard model.viewMode == .grid else { return false }

@@ -448,8 +448,14 @@ final class FileTableView: NSTableView {
         fittingColumns = false
     }
 
+    /// Right-click (or ⌃-click) on a row that isn't selected selects it
+    /// first, like Finder, so the highlight matches what the menu acts on.
+    /// On a row that's already part of the selection, the selection stays.
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = row(at: convert(event.locationInWindow, from: nil))
+        if row >= 0, !selectedRowIndexes.contains(row) {
+            selectRowIndexes([row], byExtendingSelection: false)
+        }
         return coordinator?.menu(forRow: row)
     }
 

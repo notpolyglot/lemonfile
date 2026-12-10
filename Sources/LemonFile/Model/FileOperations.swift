@@ -135,7 +135,43 @@ extension BrowserModel {
     }
 
     /// Moves items to the Trash (undoable: ⌘Z puts them back).
+    /// UserDefaults key: ask before moving things to the Trash (default on).
+    nonisolated static let confirmTrashKey = "confirmTrash"
+
+    /// Moves items to the Trash, after asking (unless turned off in Settings
+    /// or with "Don't ask again"). Every way of trashing goes through here:
+    /// ⌫ / ⌘⌫, the right-click menu, and dropping onto the sidebar's Trash.
+    /// The question is a sheet on the window, so it doesn't block a drop.
     func trash(_ targets: [FileItem]) {
+        guard !targets.isEmpty else { return }
+        let defaults = UserDefaults.standard
+        let ask = defaults.object(forKey: Self.confirmTrashKey) as? Bool ?? true
+        guard ask, let window = window ?? NSApp.keyWindow else {
+            performTrash(targets)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = targets.count == 1
+            ? "Delete “\(targets[0].name)”?"
+            : "Delete \(targets.count) items?"
+        alert.informativeText = targets.count == 1
+            ? "It will be moved to the Trash. You can put it back with Undo (⌘Z)."
+            : "They will be moved to the Trash. You can put them back with Undo (⌘Z)."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Don't ask again"
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            if alert.suppressionButton?.state == .on {
+                defaults.set(false, forKey: Self.confirmTrashKey)
+            }
+            self?.performTrash(targets)
+        }
+    }
+
+    private func performTrash(_ targets: [FileItem]) {
         let change = FileChange()
         var errors: [String] = []
         for item in targets {
@@ -215,8 +251,46 @@ extension BrowserModel {
         let forceCopy = NSEvent.modifierFlags.contains(.option)
         let sameDisk = incoming.allSatisfy { Self.sameVolume($0, dest) }
         let move = !forceCopy && sameDisk
-        transfer(incoming, into: dest, move: move, name: move ? "Move" : "Copy")
+        if move {
+            confirmMove(incoming, into: dest)
+        } else {
+            transfer(incoming, into: dest, move: false, name: "Copy")
+        }
         return true
+    }
+
+    /// UserDefaults key: ask before moving dropped files (default on).
+    nonisolated static let confirmMoveKey = "confirmMove"
+
+    /// Drag-and-drop moves ask first, because a slip of the mouse can move a
+    /// file somewhere unexpected. Copies (⌥ or another disk) don't ask:
+    /// nothing leaves its place. Cut + Paste doesn't ask either (deliberate).
+    private func confirmMove(_ urls: [URL], into dest: URL) {
+        let ask = UserDefaults.standard.object(forKey: Self.confirmMoveKey) as? Bool ?? true
+        guard ask, let window = window ?? NSApp.keyWindow else {
+            transfer(urls, into: dest, move: true, name: "Move")
+            return
+        }
+        let alert = NSAlert()
+        let folderName = dest.displayName
+        alert.messageText = urls.count == 1
+            ? "Move “\(urls[0].displayName)” to “\(folderName)”?"
+            : "Move \(urls.count) items to “\(folderName)”?"
+        alert.informativeText = "You can move \(urls.count == 1 ? "it" : "them") back with Undo (⌘Z)."
+        alert.addButton(withTitle: "Move")
+        alert.addButton(withTitle: "Cancel")
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Don't ask again"
+        // Shown after the drag finishes, so the drop itself isn't blocked.
+        DispatchQueue.main.async {
+            alert.beginSheetModal(for: window) { [weak self] response in
+                guard response == .alertFirstButtonReturn else { return }
+                if alert.suppressionButton?.state == .on {
+                    UserDefaults.standard.set(false, forKey: Self.confirmMoveKey)
+                }
+                self?.transfer(urls, into: dest, move: true, name: "Move")
+            }
+        }
     }
 
     nonisolated static func sameVolume(_ a: URL, _ b: URL) -> Bool {

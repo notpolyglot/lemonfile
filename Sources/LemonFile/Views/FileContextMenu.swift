@@ -53,7 +53,9 @@ struct FileContextMenu: View {
         if items.count == 1 {
             Button("Rename") { model.beginRename(items[0]) }
         }
-        Button("Move to Trash", role: .destructive) { model.trash(items) }
+        // "Delete" moves to the Trash (never a permanent delete; ⌘Z undoes it).
+        Button("Delete", role: .destructive) { model.trash(items) }
+            .keyboardShortcut(.delete, modifiers: .command)
 
         Divider()
         Button(items.count == 1 ? "Compress “\(items[0].name)”" : "Compress \(items.count) Items") {

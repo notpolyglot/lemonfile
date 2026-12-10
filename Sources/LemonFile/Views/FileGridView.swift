@@ -27,6 +27,7 @@ struct FileGridView: View {
                             .onDrag { NSItemProvider(object: item.url as NSURL) }
                             .modifier(FolderDropTarget(model: model, item: item))
                             .marqueeItem(item.id, in: marquee, space: "grid")
+                            .onHover { model.hover(item.id, $0) }
                             .id(item.id)
                     }
                 }

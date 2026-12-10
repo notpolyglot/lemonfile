@@ -65,6 +65,21 @@ final class BrowserModel: ObservableObject {
     @Published var operation: OperationProgress?
     /// Columns currently shown by the grid (for ↑/↓ keyboard navigation).
     var gridColumns = 1
+    /// Grid/gallery item under the pointer (not published: no re-render on
+    /// hover). Lets a right-click select the item it lands on, like Finder;
+    /// SwiftUI's `.contextMenu` doesn't say which item was clicked.
+    var hoveredItem: URL?
+
+    /// Right-click on an item: select it unless it's already part of the
+    /// selection (then the whole selection stays, and the menu acts on it).
+    func selectForContextMenu(_ id: URL) {
+        if !selection.contains(id) { selection = [id] }
+    }
+
+    /// Hover tracking for `hoveredItem` (grid cells, filmstrip thumbnails).
+    func hover(_ id: URL, _ inside: Bool) {
+        if inside { hoveredItem = id } else if hoveredItem == id { hoveredItem = nil }
+    }
 
     // MARK: Persisted preferences
     private let defaults = UserDefaults.standard

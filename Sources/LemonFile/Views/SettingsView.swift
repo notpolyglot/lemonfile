@@ -21,6 +21,8 @@ private struct AppsSettings: View {
     @AppStorage("defaultEditor") private var editor = ""
     @AppStorage(EditorPosition.storageKey) private var editorPosition = EditorPosition.bottom.rawValue
     @ObservedObject private var favorites = Favorites.shared
+    @AppStorage(BrowserModel.confirmTrashKey) private var confirmTrash = true
+    @AppStorage(BrowserModel.confirmMoveKey) private var confirmMove = true
 
     var body: some View {
         Form {
@@ -44,6 +46,14 @@ private struct AppsSettings: View {
                 }
             } footer: {
                 Text("Right-click a text file → Edit (⌘E) opens it in a pane next to your files. It fills the file area when the window is too small to split.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Ask before deleting", isOn: $confirmTrash)
+                Toggle("Ask before moving dragged files", isOn: $confirmMove)
+            } footer: {
+                Text("Deleting applies to ⌫, ⌘⌫, “Delete” and dropping onto the Trash; deleted items go to the Trash. Moving applies to drag and drop (copies, ⌥-drags and Cut/Paste don't ask). Both can be undone with ⌘Z.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

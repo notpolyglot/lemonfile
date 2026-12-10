@@ -24,7 +24,7 @@
   - *Favourites*: starts as Home, Desktop, Documents, Downloads, Pictures, Music, Movies, Applications, and is fully customisable. **Add** a folder by dragging it onto the section (the *Favourites* heading or the space between favourites), right-clicking it → *Add to Favourites*, or right-clicking the *Favourites* header → *Add Folder…*. Right-click a favourite to **Move Up / Move Down** or **Remove** it. **Reset Favourites to Default…** (right-click the header or a favourite, or in Settings → General) brings back the original list after asking. Folders saved by the old *Bookmarks* section are added to the end of Favourites the first time this version runs.
   - *Devices*: mounted volumes, with an eject button on removable drives. Ejecting happens in the background (the button shows a small spinner) and never freezes the app. Any window showing the drive goes back to Home first. If macOS can't eject it (for example a file is still open), an alert says why.
   - **Trash** (on its own at the bottom): right-click → *Empty Trash…*. Viewing the Trash needs Full Disk Access, which macOS protects.
-  - Drop files onto any sidebar folder to move them there (onto Trash to trash them).
+  - Drop files onto any sidebar folder to move them there (onto Trash to trash them). Moves by drag and drop ask first ("Move “X” to “Folder”?"), so an accidental drag can't move anything; there's a "Don't ask again" checkbox and a switch in Settings → General. Copies (⌥-drag, another disk) don't ask.
 - **Status bar:** a plain strip along the bottom of the file view. Shows item count, selection count and size, free space, and an icon-size slider in grid mode. If a folder takes a while to read (a network drive or a huge folder), a small spinner shows here. The file view itself never shows a loading spinner: the folder opens straight away and fills in.
 - **Search** (🔍 or ⌘F): the path bar turns into a search field that filters the current folder as you type. Esc closes it and clears the filter, and so does navigating to another folder.
 
@@ -168,7 +168,7 @@ Sidebar items also have *Open in ‹terminal›*, *Open in ‹editor›* and *Co
 | Edit text file in the editor pane / close it | ⌘E |
 | Save (text editor) | ⌘S |
 | Duplicate | ⌘D |
-| Move to Trash | ⌘⌫ (does nothing while you're typing in a text field) |
+| Delete (to Trash) | ⌘⌫, or just ⌫ / fn⌫, or right-click → **Delete**. Always moves to the Trash, never a permanent delete; ⌘Z undoes it. Asks first (“Delete “X”?”), with a “Don't ask again” checkbox; turn the question back on in Settings → General. Does nothing while you're typing in a text field |
 | Cut / Copy / Paste files | ⌘X / ⌘C / ⌘V |
 | Copy path | ⌥⌘C |
 | Properties | ⌘I |
