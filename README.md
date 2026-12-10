@@ -34,6 +34,7 @@ Right-click any text file → **Edit** (or ⌘E) to edit it right inside LemonFi
 - **Right-click → Open in VS Code, Zed, Cursor…**, whichever editors you have.
 - **Customisable favourites:** drag folders into the sidebar, reorder or remove them, and reset to the defaults any time.
 - **AirDrop in the sidebar:** drop files on it to send them.
+- **Mouse side buttons** go back and forward, like in a browser.
 - **Unrar built in:** extract `.rar` and `.7z` (plus zip and tar) by double-clicking or using right-click → Extract Here, with nothing to install. Finder can't open RAR files.
 - **Undo for everything (⌘Z):** moves, renames, copies and trashing, even replacing a file.
 - **Quick open (⌘P):** fuzzy-find any file or folder inside the current one.

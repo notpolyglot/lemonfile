@@ -55,6 +55,9 @@ final class AppDelegate: NSResponder, NSApplicationDelegate {
         // Needed when run via `swift run` (no .app bundle).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        MainActor.assumeIsolated { KeyboardController.install() }
+        MainActor.assumeIsolated {
+            KeyboardController.install()
+            MouseButtonController.install()
+        }
     }
 }

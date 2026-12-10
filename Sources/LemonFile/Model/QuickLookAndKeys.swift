@@ -76,6 +76,35 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
     }
 }
 
+// MARK: - Mouse side buttons
+
+/// Mouse back/forward side buttons, like Finder and browsers. macOS reports
+/// them as "other" mouse buttons 3 (back) and 4 (forward). They act on the
+/// browser window the click landed in, which needn't be the key window.
+/// (Mice whose driver maps the side buttons to ⌘[ / ⌘] already work through
+/// the Go menu.)
+@MainActor
+enum MouseButtonController {
+    private static var monitor: Any?
+
+    static func install() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { event in
+            handle(event) ? nil : event
+        }
+    }
+
+    private static func handle(_ event: NSEvent) -> Bool {
+        guard event.buttonNumber == 3 || event.buttonNumber == 4,
+              let window = event.window,
+              window.attachedSheet == nil,
+              let model = BrowserModel.all.allObjects.first(where: { $0.window === window })
+        else { return false }
+        if event.buttonNumber == 3 { model.goBack() } else { model.goForward() }
+        return true
+    }
+}
+
 // MARK: - Keyboard
 
 /// App-wide key handling for the file views, only when you're not typing in a

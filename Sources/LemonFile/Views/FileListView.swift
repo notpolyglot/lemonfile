@@ -73,16 +73,19 @@ struct FileListView: View {
             model.drop(urls, into: model.currentURL)
         }
         .onChange(of: model.selection) { _, _ in scrollToSelection() }
-        .onAppear { fillWidthWithLastColumn() }
+        .onAppear { configureTable() }
     }
 
-    /// Without this the columns stop short of the right edge, leaving a stray
-    /// header divider after "Size" and an empty strip beside it. Let the last
-    /// column take up the slack instead, now and whenever the window resizes.
-    private func fillWidthWithLastColumn() {
+    /// One-time AppKit tweaks to the table behind SwiftUI's `Table`:
+    /// - The last column takes up the slack, so the columns reach the right
+    ///   edge (no stray header divider after "Size" with an empty strip
+    ///   beside it), now and whenever the window resizes.
+    /// - Overlay scroll bars, vertical only, pinned by `ScrollerPin` (see there).
+    private func configureTable() {
         DispatchQueue.main.async {
             guard let table: NSTableView = model.window?.contentView?.firstDescendant() else { return }
             table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+            if let scrollView = table.enclosingScrollView { ScrollerPin.pin(scrollView) }
             table.sizeLastColumnToFit()
         }
     }
@@ -143,6 +146,46 @@ struct FolderDropTarget: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Keeps a scroll view on overlay scroll bars with no horizontal scroller.
+///
+/// Why: with a mouse connected macOS uses classic (legacy) scroll bars. The
+/// vertical one takes 17pt, but only in folders long enough to scroll, so the
+/// list's stripes changed width from folder to folder. The horizontal one
+/// showed up as an empty grey bar, because the columns always fill the width.
+///
+/// Why KVO: SwiftUI's `Table` re-applies its own scroll view settings on
+/// every update (measured: selecting a row flipped `scrollerStyle` back to
+/// legacy, and `hasHorizontalScroller` was back on right after setup), and
+/// AppKit resets it when the system style changes. Setting them once, or on
+/// particular events, always loses. Observing the two properties and undoing
+/// any change synchronously means it's corrected before anything is drawn.
+@MainActor
+final class ScrollerPin: NSObject {
+    private var observations: [NSKeyValueObservation] = []
+    nonisolated(unsafe) private static var key: UInt8 = 0
+
+    static func pin(_ scrollView: NSScrollView) {
+        enforce(scrollView)
+        guard objc_getAssociatedObject(scrollView, &key) == nil else { return }
+        let pin = ScrollerPin()
+        pin.observations = [
+            scrollView.observe(\.scrollerStyle) { sv, _ in
+                MainActor.assumeIsolated { enforce(sv) }
+            },
+            scrollView.observe(\.hasHorizontalScroller) { sv, _ in
+                MainActor.assumeIsolated { enforce(sv) }
+            },
+        ]
+        // Lives as long as the scroll view does.
+        objc_setAssociatedObject(scrollView, &key, pin, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    private static func enforce(_ sv: NSScrollView) {
+        if sv.hasHorizontalScroller { sv.hasHorizontalScroller = false }
+        if sv.scrollerStyle != .overlay { sv.scrollerStyle = .overlay }
     }
 }
 
